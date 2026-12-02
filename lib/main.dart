@@ -141,6 +141,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
       transactions.where((e) => !e.isIncome).fold(0, (s, e) => s + e.amount);
   double get balance => income - spending;
 
+  double get monthlyIncome {
+    final now = DateTime.now();
+    return transactions
+        .where((e) =>
+    e.isIncome &&
+        e.date.year == now.year &&
+        e.date.month == now.month)
+        .fold(0, (sum, e) => sum + e.amount);
+  }
+
+  double get monthlySpending {
+    final now = DateTime.now();
+    return transactions
+        .where((e) =>
+    !e.isIncome &&
+        e.date.year == now.year &&
+        e.date.month == now.month)
+        .fold(0, (sum, e) => sum + e.amount);
+  }
+
   void message(String value) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
@@ -510,11 +530,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             const Divider(color: Colors.white24, height: 28),
             Text(
-              'Income  ${cash(income)}',
+              'This month income  ${cash(monthlyIncome)}',
               style: const TextStyle(color: Colors.white),
             ),
             Text(
-              'Expenses  ${cash(spending)}',
+              'This month expenses  ${cash(monthlySpending)}',
               style: const TextStyle(color: Colors.white),
             ),
           ],
@@ -523,9 +543,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       const SizedBox(height: 18),
       Row(
         children: [
-          Expanded(child: summary('Income', income, green)),
+          Expanded(child: summary('Monthly income', monthlyIncome, green)),
           const SizedBox(width: 10),
-          Expanded(child: summary('Expenses', spending, red)),
+          Expanded(child: summary('Monthly expenses', monthlySpending, red)),
         ],
       ),
       const SizedBox(height: 22),
@@ -544,12 +564,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Column(
           children: [
             LinearProgressIndicator(
-              value: (spending / budget).clamp(0.0, 1.0),
-              color: spending > budget ? red : primary,
+              value: (monthlySpending / budget).clamp(0.0, 1.0),
+              color: monthlySpending > budget ? red : primary,
               minHeight: 9,
             ),
             const SizedBox(height: 10),
-            Text('${cash(spending)} spent of ${cash(budget)}'),
+            Text('${cash(monthlySpending)} spent of ${cash(budget)} this month'),
           ],
         ),
       ),
@@ -1762,7 +1782,7 @@ class _TrackerPageState extends State<TrackerPage> {
               ),
             ],
           ),
-          if (dueDate != null && daysLeft != null) ...[
+          if (!isCompleted && dueDate != null && daysLeft != null) ...[
             Row(
               children: [
                 Expanded(

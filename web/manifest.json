@@ -1,6 +1,6 @@
 {
-    "name": "expenses_tracker",
-    "short_name": "expenses_tracker",
+    "name": "Expenses Tracker",
+    "short_name": "ET",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
