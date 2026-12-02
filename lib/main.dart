@@ -111,7 +111,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final file = File('${dir.path}/profile_info.json');
       if (await file.exists()) {
         final data =
-            jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+        jsonDecode(await file.readAsString()) as Map<String, dynamic>;
         final saved = (data['username'] as String? ?? '').trim();
         if (saved.isNotEmpty && mounted)
           setState(() => displayUsername = saved);
@@ -356,13 +356,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               tab == 0
                   ? 'Expense Tracker'
                   : [
-                      'Home',
-                      'Income',
-                      'Expenses',
-                      'Vehicle tracker',
-                      'History',
-                      'Profile',
-                    ][tab],
+                'Home',
+                'Income',
+                'Expenses',
+                'Vehicle tracker',
+                'History',
+                'Profile',
+              ][tab],
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -387,22 +387,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
           : IndexedStack(index: tab, children: pages),
       floatingActionButton: tab < 3
           ? FloatingActionButton.extended(
-              onPressed: tab == 1
-                  ? addIncome
-                  : tab == 2
-                  ? addExpense
-                  : () => setState(() => tab = 2),
-              backgroundColor: primary,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add_rounded),
-              label: Text(
-                tab == 1
-                    ? 'Add income'
-                    : tab == 2
-                    ? 'Add expense'
-                    : 'Add transaction',
-              ),
-            )
+        onPressed: tab == 1
+            ? addIncome
+            : tab == 2
+            ? addExpense
+            : () => setState(() => tab = 2),
+        backgroundColor: primary,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add_rounded),
+        label: Text(
+          tab == 1
+              ? 'Add income'
+              : tab == 2
+              ? 'Add expense'
+              : 'Add transaction',
+        ),
+      )
           : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
@@ -995,46 +995,46 @@ class _AddExpensePageState extends State<AddExpensePage> {
         ? const Center(child: CircularProgressIndicator())
         : savedItems.isEmpty
         ? const Center(
-            child: Text('No saved items yet. Tap Add Item to create one.'),
-          )
+      child: Text('No saved items yet. Tap Add Item to create one.'),
+    )
         : ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: savedItems.length,
-            itemBuilder: (context, index) {
-              final item = savedItems[index];
-              final bytes = item['image_data'] as Uint8List?;
-              return Card(
-                color: Colors.white,
-                elevation: 0,
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  onTap: () => useItem(item),
-                  leading: CircleAvatar(
-                    backgroundColor: background,
-                    foregroundImage: bytes != null ? MemoryImage(bytes) : null,
-                    child: bytes == null
-                        ? const Icon(Icons.shopping_bag_rounded)
-                        : null,
-                  ),
-                  title: Text(
-                    '${index + 1}.  ${item['name']}',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: const Text('Tap to add an expense'),
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (v) {
-                      if (v == 'edit') editItem(item);
-                      if (v == 'delete') deleteItem(item);
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'edit', child: Text('Edit')),
-                      PopupMenuItem(value: 'delete', child: Text('Delete')),
-                    ],
-                  ),
-                ),
-              );
-            },
+      padding: const EdgeInsets.all(16),
+      itemCount: savedItems.length,
+      itemBuilder: (context, index) {
+        final item = savedItems[index];
+        final bytes = item['image_data'] as Uint8List?;
+        return Card(
+          color: Colors.white,
+          elevation: 0,
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            onTap: () => useItem(item),
+            leading: CircleAvatar(
+              backgroundColor: background,
+              foregroundImage: bytes != null ? MemoryImage(bytes) : null,
+              child: bytes == null
+                  ? const Icon(Icons.shopping_bag_rounded)
+                  : null,
+            ),
+            title: Text(
+              '${index + 1}.  ${item['name']}',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: const Text('Tap to add an expense'),
+            trailing: PopupMenuButton<String>(
+              onSelected: (v) {
+                if (v == 'edit') editItem(item);
+                if (v == 'delete') deleteItem(item);
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'edit', child: Text('Edit')),
+                PopupMenuItem(value: 'delete', child: Text('Delete')),
+              ],
+            ),
           ),
+        );
+      },
+    ),
   );
 }
 
@@ -1072,7 +1072,7 @@ class _ProfilePageState extends State<ProfilePage> {
       final file = await profileFile;
       if (await file.exists()) {
         final data =
-            jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+        jsonDecode(await file.readAsString()) as Map<String, dynamic>;
         first.text = data['first'] ?? first.text;
         last.text = data['last'] ?? last.text;
         username.text = data['username'] ?? username.text;
@@ -1155,16 +1155,16 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> editSection({required bool personal}) async {
     final fields = personal
         ? <(String, TextEditingController)>[
-            ('First name', first),
-            ('Last name', last),
-            ('Username', username),
-            ('Contact number', phone),
-          ]
+      ('First name', first),
+      ('Last name', last),
+      ('Username', username),
+      ('Contact number', phone),
+    ]
         : <(String, TextEditingController)>[
-            ('Bike name', bike),
-            ('Model number', model),
-            ('Purchased date', purchased),
-          ];
+      ('Bike name', bike),
+      ('Model number', model),
+      ('Purchased date', purchased),
+    ];
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
@@ -1244,10 +1244,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         : null,
                     child: profilePhotoData == null
                         ? const Icon(
-                            Icons.add_a_photo_rounded,
-                            size: 28,
-                            color: primary,
-                          )
+                      Icons.add_a_photo_rounded,
+                      size: 28,
+                      color: primary,
+                    )
                         : null,
                   ),
                 ),
@@ -1445,7 +1445,7 @@ class _TrackerPageState extends State<TrackerPage> {
                     );
                     if (picked != null) {
                       setDialog(
-                        () => recordDate = DateTime(
+                            () => recordDate = DateTime(
                           picked.year,
                           picked.month,
                           picked.day,
@@ -1562,12 +1562,12 @@ class _TrackerPageState extends State<TrackerPage> {
   Widget build(BuildContext context) {
     final bluebook = rows.where((r) => r['record_type'] == 'bluebook').toList()
       ..sort(
-        (a, b) =>
+            (a, b) =>
             (b['record_date'] as String).compareTo(a['record_date'] as String),
       );
     final service = rows.where((r) => r['record_type'] == 'service').toList()
       ..sort(
-        (a, b) =>
+            (a, b) =>
             (b['record_date'] as String).compareTo(a['record_date'] as String),
       );
 
@@ -1605,11 +1605,11 @@ class _TrackerPageState extends State<TrackerPage> {
   }
 
   Widget trackerCard(
-    String title,
-    String type,
-    List<Map<String, dynamic>> data,
-    IconData icon,
-  ) {
+      String title,
+      String type,
+      List<Map<String, dynamic>> data,
+      IconData icon,
+      ) {
     final latest = data.isEmpty ? null : data.first;
     final due = latest == null || latest['due_date'] == null
         ? null
@@ -1670,7 +1670,9 @@ class _TrackerPageState extends State<TrackerPage> {
               style: TextStyle(fontWeight: FontWeight.w700, color: navy),
             ),
             const SizedBox(height: 8),
-            ...data.map(recordTile),
+            ...data.asMap().entries.map(
+                  (entry) => recordTile(entry.value, isCompleted: entry.key > 0),
+            ),
           ],
           const SizedBox(height: 6),
           OutlinedButton.icon(
@@ -1683,7 +1685,10 @@ class _TrackerPageState extends State<TrackerPage> {
     );
   }
 
-  Widget recordTile(Map<String, dynamic> record) {
+  Widget recordTile(
+      Map<String, dynamic> record, {
+        required bool isCompleted,
+      }) {
     final recordDate = DateTime.tryParse(
       record['record_date'] as String? ?? '',
     );
@@ -1725,6 +1730,23 @@ class _TrackerPageState extends State<TrackerPage> {
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
                     color: navy,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isCompleted
+                      ? green.withValues(alpha: 0.12)
+                      : primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  isCompleted ? 'Completed' : 'Upcoming',
+                  style: TextStyle(
+                    color: isCompleted ? green : primary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
