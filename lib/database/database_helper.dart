@@ -16,7 +16,7 @@ class DatabaseHelper {
   Future<Database> _initDB(String fileName) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, fileName);
-    return openDatabase(path, version: 5,
+    return openDatabase(path, version: 6,
         onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
         onCreate: _createDB, onUpgrade: _upgradeDB);
   }
@@ -24,6 +24,7 @@ class DatabaseHelper {
   Future<void> _createDB(Database db, int version) async {
     await _createTransactionsTable(db);
     await _createAdditionalTables(db);
+    await _createFuelRecordsTable(db);
     await _createCatalogueTables(db);
     await db.execute('ALTER TABLE expense_items ADD COLUMN image_data BLOB');
     await db.execute('ALTER TABLE vehicle_records ADD COLUMN image_data BLOB');
@@ -63,6 +64,9 @@ class DatabaseHelper {
       await _migrateLegacyImages(db, 'catalogue_items');
       await _migrateLegacyImages(db, 'expense_items');
       await _migrateLegacyImages(db, 'vehicle_records');
+    }
+    if (oldVersion < 6) {
+      await _createFuelRecordsTable(db);
     }
   }
 
@@ -135,6 +139,26 @@ class DatabaseHelper {
   Future<int> updateExpenseItem(int id, Map<String, dynamic> data) async => (await database).update('expense_items', data, where: 'id = ?', whereArgs: [id]);
   Future<int> deleteExpenseItem(int id) async => (await database).delete('expense_items', where: 'id = ?', whereArgs: [id]);
 
+  /// Inserts default catalogue entries only when their names do not already exist.
+  Future<void> seedDefaultCatalogueItems(Map<String, List<int>> defaultItems) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('catalogue_items', columns: ['name']);
+      final existingNames = rows
+          .map((row) => (row['name'] as String).trim().toLowerCase())
+          .toSet();
+      for (final entry in defaultItems.entries) {
+        if (existingNames.add(entry.key.trim().toLowerCase())) {
+          await txn.insert('catalogue_items', {
+            'name': entry.key,
+            'image_path': null,
+            'image_data': entry.value,
+          });
+        }
+      }
+    });
+  }
+
   Future<int> insertCatalogueItem(Map<String, dynamic> data) async => (await database).insert('catalogue_items', data);
   Future<List<Map<String, dynamic>>> getCatalogueItems() async => (await database).query('catalogue_items', orderBy: 'name COLLATE NOCASE ASC');
   Future<int> updateCatalogueItem(int id, Map<String, dynamic> data) async => (await database).update('catalogue_items', data, where: 'id = ?', whereArgs: [id]);
@@ -175,6 +199,41 @@ class DatabaseHelper {
       return 1;
     });
   }
+  Future<void> _createFuelRecordsTable(DatabaseExecutor db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS fuel_records (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, odometer REAL NOT NULL,
+      litres REAL NOT NULL, amount REAL NOT NULL, record_date TEXT NOT NULL,
+      remarks TEXT, expense_transaction_id INTEGER)''');
+  }
+
+  Future<int> insertFuelRecord(Map<String, dynamic> data) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final expenseId = await txn.insert('transactions', {
+        'title': 'Fuel', 'category': 'Vehicle',
+        'amount': (data['amount'] as num).toDouble(), 'isIncome': 0,
+        'date': data['record_date'],
+        'remarks': 'Fuel: ${data['litres']} L; Odometer: ${data['odometer']} km. ${data['remarks'] ?? ''}'.trim(),
+      });
+      return txn.insert('fuel_records', Map<String, dynamic>.from(data)..['expense_transaction_id'] = expenseId);
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> getFuelRecords() async =>
+      (await database).query('fuel_records', orderBy: 'odometer ASC, record_date ASC, id ASC');
+
+  Future<int> deleteFuelRecord(int id) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('fuel_records', columns: ['expense_transaction_id'], where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) return 0;
+      final expenseId = rows.first['expense_transaction_id'] as int?;
+      await txn.delete('fuel_records', where: 'id = ?', whereArgs: [id]);
+      if (expenseId != null) await txn.delete('transactions', where: 'id = ?', whereArgs: [expenseId]);
+      return 1;
+    });
+  }
+
   Future<int> insertReminder(Map<String, dynamic> data) async => (await database).insert('reminders', data);
   Future<List<Map<String, dynamic>>> getReminders() async => (await database).query('reminders', orderBy: 'reminder_date ASC');
   Future<int> deleteReminder(int id) async => (await database).delete('reminders', where: 'id = ?', whereArgs: [id]);

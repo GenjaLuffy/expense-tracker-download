@@ -6,12 +6,49 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 
 import 'database/database_helper.dart';
 
-void main() {
+final FlutterLocalNotificationsPlugin vehicleNotifications = FlutterLocalNotificationsPlugin();
+
+Future<void> initializeVehicleNotifications() async {
+  tz_data.initializeTimeZones();
+  tz.setLocalLocation(tz.getLocation('Asia/Kathmandu'));
+  const settings = InitializationSettings(
+    android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    iOS: DarwinInitializationSettings(),
+  );
+  await vehicleNotifications.initialize(settings: settings);
+  await vehicleNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+}
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initializeVehicleNotifications();
   runApp(const ExpenseTrackerApp());
+}
+
+Future<void> scheduleVehicleReminder({required int id, required String title, required DateTime dueDate}) async {
+  const details = NotificationDetails(
+    android: AndroidNotificationDetails('vehicle_reminders', 'Vehicle reminders', channelDescription: 'Blue-book renewal and vehicle service reminders', importance: Importance.max, priority: Priority.high),
+    iOS: DarwinNotificationDetails(),
+  );
+  for (final daysBefore in [30, 7, 0]) {
+    final when = DateTime(dueDate.year, dueDate.month, dueDate.day).subtract(Duration(days: daysBefore)).add(const Duration(hours: 9));
+    if (when.isAfter(DateTime.now())) {
+      await vehicleNotifications.zonedSchedule(
+        id: id * 10 + daysBefore,
+        title: title,
+        body: daysBefore == 0 ? 'Due today' : 'Due in $daysBefore days',
+        scheduledDate: tz.TZDateTime.from(when, tz.local),
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
+  }
 }
 
 const primary = Color(0xFF635BDB);
@@ -94,7 +131,6 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   int tab = 0;
   bool loading = true;
-  final double budget = 30000;
   List<Expense> transactions = [];
   String displayUsername = 'User';
 
@@ -550,7 +586,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       const SizedBox(height: 22),
       const Text(
-        'Monthly budget',
+        'Monthly income & expenses',
         style: TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.bold,
@@ -558,35 +594,152 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
       const SizedBox(height: 10),
+      monthlyFinanceChart(),
+      const SizedBox(height: 22),
       Container(
-        padding: const EdgeInsets.all(17),
+        height: 370,
+        padding: const EdgeInsets.all(14),
         decoration: card(),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            LinearProgressIndicator(
-              value: (monthlySpending / budget).clamp(0.0, 1.0),
-              color: monthlySpending > budget ? red : primary,
-              minHeight: 9,
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Recent transactions',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: navy,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${transactions.length} records',
+                  style: const TextStyle(color: Colors.grey, fontSize: 12),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
-            Text('${cash(monthlySpending)} spent of ${cash(budget)} this month'),
+            Expanded(
+              child: transactions.isEmpty
+                  ? const Center(child: Text('No transactions yet'))
+                  : Scrollbar(
+                child: ListView.separated(
+                  padding: EdgeInsets.zero,
+                  itemCount: transactions.length,
+                  itemBuilder: (context, index) => tile(transactions[index]),
+                  separatorBuilder: (_, __) => const SizedBox(height: 2),
+                ),
+              ),
+            ),
           ],
         ),
       ),
-      const SizedBox(height: 22),
-      const Text(
-        'Recent transactions',
-        style: TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-          color: navy,
-        ),
+    ],
+  );
+
+
+  Widget monthlyFinanceChart() {
+    final now = DateTime.now();
+    final months = List.generate(6, (index) {
+      final date = DateTime(now.year, now.month - (5 - index), 1);
+      double incomeTotal = 0;
+      double expenseTotal = 0;
+      for (final transaction in transactions) {
+        if (transaction.date.year == date.year && transaction.date.month == date.month) {
+          if (transaction.isIncome) {
+            incomeTotal += transaction.amount;
+          } else {
+            expenseTotal += transaction.amount;
+          }
+        }
+      }
+      const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return <String, dynamic>{
+        'label': names[date.month - 1],
+        'income': incomeTotal,
+        'expense': expenseTotal,
+      };
+    });
+    final maxValue = months.fold<double>(0, (maximum, month) =>
+        [maximum, month['income'] as double, month['expense'] as double].reduce((a, b) => a > b ? a : b));
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      decoration: card(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _chartLegend(green, 'Income'),
+              const SizedBox(width: 18),
+              _chartLegend(red, 'Expenses'),
+              const Spacer(),
+              Text('Last 6 months', style: TextStyle(color: Colors.grey.shade600, fontSize: 11)),
+            ],
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 170,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: months.map((month) {
+                final incomeValue = month['income'] as double;
+                final expenseValue = month['expense'] as double;
+                final incomeHeight = maxValue == 0 ? 3.0 : (incomeValue / maxValue * 125).clamp(3.0, 125.0).toDouble();
+                final expenseHeight = maxValue == 0 ? 3.0 : (expenseValue / maxValue * 125).clamp(3.0, 125.0).toDouble();
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Flexible(child: Container(width: 13, height: incomeHeight, decoration: BoxDecoration(color: green, borderRadius: const BorderRadius.vertical(top: Radius.circular(4))))),
+                              const SizedBox(width: 4),
+                              Flexible(child: Container(width: 13, height: expenseHeight, decoration: BoxDecoration(color: red, borderRadius: const BorderRadius.vertical(top: Radius.circular(4))))),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(month['label'] as String, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          if (maxValue == 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Center(child: Text('No income or expense records yet', style: TextStyle(color: Colors.grey.shade600, fontSize: 12))),
+            ),
+        ],
       ),
-      const SizedBox(height: 10),
-      if (transactions.isEmpty)
-        const Text('No transactions yet')
-      else
-        ...transactions.take(5).map(tile),
+    );
+  }
+
+  String _chartAmount(double value) {
+    if (value >= 10000000) return 'रु.${(value / 10000000).toStringAsFixed(1)}Cr';
+    if (value >= 100000) return 'रु.${(value / 100000).toStringAsFixed(1)}L';
+    if (value >= 1000) return 'रु.${(value / 1000).toStringAsFixed(1)}K';
+    return 'रु.${value.toStringAsFixed(0)}';
+  }
+
+  Widget _chartLegend(Color color, String label) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(width: 9, height: 9, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
+      const SizedBox(width: 5),
+      Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
     ],
   );
 
@@ -703,6 +856,8 @@ class _AddExpensePageState extends State<AddExpensePage> {
   List<Map<String, dynamic>> savedItems = [];
   bool loading = true;
   final picker = ImagePicker();
+  final TextEditingController searchController = TextEditingController();
+  String searchQuery = '';
 
   @override
   void initState() {
@@ -710,7 +865,56 @@ class _AddExpensePageState extends State<AddExpensePage> {
     loadItems();
   }
 
+  /// Adds the starter food catalogue to SQLite only once.
+  /// A database marker prevents deleted starter items from reappearing later.
+  Future<void> seedDefaultCatalogueItems() async {
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      await txn.execute("""
+        CREATE TABLE IF NOT EXISTS catalogue_seed_state (
+          seed_key TEXT PRIMARY KEY
+        )
+      """);
+
+      final seeded = await txn.query(
+        'catalogue_seed_state',
+        where: 'seed_key = ?',
+        whereArgs: ['starter_foods_v1'],
+        limit: 1,
+      );
+      if (seeded.isNotEmpty) return;
+
+      const defaultFoods = [
+        'Momo',
+        'Chowmein',
+        'Coffee',
+        'Black Tea',
+        'Milk Tea',
+      ];
+
+      final existingRows = await txn.query('catalogue_items', columns: ['name']);
+      final existingNames = existingRows
+          .map((row) => (row['name'] as String).trim().toLowerCase())
+          .toSet();
+
+      for (final food in defaultFoods) {
+        if (existingNames.add(food.toLowerCase())) {
+          await txn.insert('catalogue_items', {
+            'name': food,
+            'image_path': null,
+            'image_data': null,
+          });
+        }
+      }
+
+      await txn.insert('catalogue_seed_state', {
+        'seed_key': 'starter_foods_v1',
+      });
+    });
+  }
+
   Future<void> loadItems() async {
+    await seedDefaultCatalogueItems();
     final rows = await DatabaseHelper.instance.getCatalogueItems();
     if (mounted)
       setState(() {
@@ -1004,58 +1208,135 @@ class _AddExpensePageState extends State<AddExpensePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Expenses')),
-    floatingActionButton: FloatingActionButton.extended(
-      onPressed: addItem,
-      icon: const Icon(Icons.add_rounded),
-      label: const Text('Add Item'),
-    ),
-    body: loading
-        ? const Center(child: CircularProgressIndicator())
-        : savedItems.isEmpty
-        ? const Center(
-      child: Text('No saved items yet. Tap Add Item to create one.'),
-    )
-        : ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: savedItems.length,
-      itemBuilder: (context, index) {
-        final item = savedItems[index];
-        final bytes = item['image_data'] as Uint8List?;
-        return Card(
-          color: Colors.white,
-          elevation: 0,
-          margin: const EdgeInsets.only(bottom: 8),
-          child: ListTile(
-            onTap: () => useItem(item),
-            leading: CircleAvatar(
-              backgroundColor: background,
-              foregroundImage: bytes != null ? MemoryImage(bytes) : null,
-              child: bytes == null
-                  ? const Icon(Icons.shopping_bag_rounded)
-                  : null,
-            ),
-            title: Text(
-              '${index + 1}.  ${item['name']}',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: const Text('Tap to add an expense'),
-            trailing: PopupMenuButton<String>(
-              onSelected: (v) {
-                if (v == 'edit') editItem(item);
-                if (v == 'delete') deleteItem(item);
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('Edit')),
-                PopupMenuItem(value: 'delete', child: Text('Delete')),
-              ],
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = searchQuery.trim().toLowerCase();
+    final filteredItems = savedItems.where((item) {
+      final name = (item['name'] as String? ?? '').toLowerCase();
+      return name.contains(query);
+    }).toList();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Expenses')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: addItem,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Add Item'),
+      ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : savedItems.isEmpty
+          ? const Center(
+        child: Text('No saved items yet. Tap Add Item to create one.'),
+      )
+          : Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+              controller: searchController,
+              onChanged: (value) =>
+                  setState(() => searchQuery = value),
+              decoration: InputDecoration(
+                hintText: 'Search expenses...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: searchQuery.isNotEmpty
+                    ? IconButton(
+                  tooltip: 'Clear search',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () {
+                    searchController.clear();
+                    setState(() => searchQuery = '');
+                  },
+                )
+                    : null,
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(
+                    color: Color(0xFFE7E8F0),
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(
+                    color: primary,
+                    width: 1.5,
+                  ),
+                ),
+              ),
             ),
           ),
-        );
-      },
-    ),
-  );
+          Expanded(
+            child: filteredItems.isEmpty
+                ? const Center(
+              child: Text('No matching expenses found.'),
+            )
+                : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+              itemCount: filteredItems.length,
+              itemBuilder: (context, index) {
+                final item = filteredItems[index];
+                final bytes = item['image_data'] as Uint8List?;
+                return Card(
+                  color: Colors.white,
+                  elevation: 0,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    onTap: () => useItem(item),
+                    leading: CircleAvatar(
+                      backgroundColor: background,
+                      foregroundImage: bytes != null
+                          ? MemoryImage(bytes)
+                          : null,
+                      child: bytes == null
+                          ? const Icon(Icons.shopping_bag_rounded)
+                          : null,
+                    ),
+                    title: Text(
+                      '${index + 1}.  ${item['name']}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Tap to add an expense',
+                    ),
+                    trailing: PopupMenuButton<String>(
+                      onSelected: (v) {
+                        if (v == 'edit') editItem(item);
+                        if (v == 'delete') deleteItem(item);
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'edit',
+                          child: Text('Edit'),
+                        ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Text('Delete'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class ProfilePage extends StatefulWidget {
@@ -1403,448 +1684,118 @@ class TrackerPage extends StatefulWidget {
 
 class _TrackerPageState extends State<TrackerPage> {
   List<Map<String, dynamic>> rows = [];
+  List<Map<String, dynamic>> fuelRows = [];
 
   @override
-  void initState() {
-    super.initState();
-    load();
-  }
+  void initState() { super.initState(); load(); }
 
   Future<void> load() async {
-    final bluebook = await DatabaseHelper.instance.getVehicleRecords(
-      'bluebook',
-    );
-    final service = await DatabaseHelper.instance.getVehicleRecords('service');
-    if (mounted) setState(() => rows = [...bluebook, ...service]);
+    final b = await DatabaseHelper.instance.getVehicleRecords('bluebook');
+    final s = await DatabaseHelper.instance.getVehicleRecords('service');
+    final f = await DatabaseHelper.instance.getFuelRecords();
+    if (mounted) setState(() { rows = [...b, ...s]; fuelRows = f; });
   }
 
   Future<void> add(String type) async {
     final amount = TextEditingController();
     final note = TextEditingController();
     DateTime recordDate = DateTime.now();
-    DateTime dueDate = DateTime.now().add(
-      Duration(days: type == 'bluebook' ? 365 : 180),
-    );
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          title: Text(
-            type == 'bluebook' ? 'Blue-book renewal' : 'Vehicle service',
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: amount,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: deco('Amount (NPR रु.)', Icons.payments_outlined),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: note,
-                  maxLines: 2,
-                  decoration: deco(
-                    'Remarks / service details',
-                    Icons.notes_rounded,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.calendar_month_rounded),
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: recordDate,
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) {
-                      setDialog(
-                            () => recordDate = DateTime(
-                          picked.year,
-                          picked.month,
-                          picked.day,
-                          recordDate.hour,
-                          recordDate.minute,
-                        ),
-                      );
-                    }
-                  },
-                  label: Text('Record date: ${fmt(recordDate)}'),
-                ),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.event_available_rounded),
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: dueDate,
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) setDialog(() => dueDate = picked);
-                  },
-                  label: Text('Next due date: ${fmt(dueDate)}'),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'This record will also be saved automatically in Expenses.',
-                  style: TextStyle(color: Colors.grey, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final cost = double.tryParse(amount.text.trim());
-                if (cost == null || cost <= 0) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Enter a valid amount in NPR'),
-                    ),
-                  );
-                  return;
-                }
-                if (dueDate.isBefore(recordDate)) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Due date must be after the record date'),
-                    ),
-                  );
-                  return;
-                }
-                Navigator.pop(dialogContext, true);
-              },
-              child: const Text('Save record'),
-            ),
-          ],
-        ),
-      ),
-    );
-
+    DateTime dueDate = DateTime.now().add(Duration(days: type == 'bluebook' ? 365 : 180));
+    final ok = await showDialog<bool>(context: context, builder: (dc) => StatefulBuilder(builder: (context, setD) => AlertDialog(
+      title: Text(type == 'bluebook' ? 'Blue-book renewal' : 'Vehicle service'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: deco('Amount (NPR रु.)', Icons.payments_outlined)),
+        const SizedBox(height: 10), TextField(controller: note, maxLines: 2, decoration: deco('Remarks / service details', Icons.notes_rounded)),
+        OutlinedButton.icon(onPressed: () async { final p = await showDatePicker(context: context, initialDate: recordDate, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (p != null) setD(() => recordDate = p); }, icon: const Icon(Icons.calendar_month), label: Text('Record date: ${fmt(recordDate)}')),
+        OutlinedButton.icon(onPressed: () async { final p = await showDatePicker(context: context, initialDate: dueDate, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (p != null) setD(() => dueDate = p); }, icon: const Icon(Icons.event), label: Text('Next due: ${fmt(dueDate)}')),
+        const Text('The amount is also added to Expenses.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Cancel')), FilledButton(onPressed: () { final v = double.tryParse(amount.text); if (v == null || v <= 0 || dueDate.isBefore(recordDate)) return; Navigator.pop(dc, true); }, child: const Text('Save'))],
+    )));
     if (ok == true) {
-      await DatabaseHelper.instance.insertVehicleRecord({
-        'record_type': type,
-        'record_date': recordDate.toIso8601String(),
-        'due_date': dueDate.toIso8601String(),
-        'amount': double.parse(amount.text.trim()),
-        'remarks': note.text.trim(),
-        'image_path': null,
-      });
+      final id = await DatabaseHelper.instance.insertVehicleRecord({'record_type': type, 'record_date': recordDate.toIso8601String(), 'due_date': dueDate.toIso8601String(), 'amount': double.parse(amount.text), 'remarks': note.text.trim(), 'image_path': null});
+      await scheduleVehicleReminder(id: id, title: type == 'bluebook' ? 'Blue-book renewal reminder' : 'Vehicle service reminder', dueDate: dueDate);
       await load();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Vehicle record and expense saved')),
-        );
-      }
     }
-
-    amount.dispose();
-    note.dispose();
+    amount.dispose(); note.dispose();
   }
 
-  Future<void> deleteRecord(Map<String, dynamic> record) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Delete vehicle record?'),
-        content: const Text(
-          'This will delete the tracker record and its linked expense.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (yes == true) {
-      await DatabaseHelper.instance.deleteVehicleRecord(record['id'] as int);
-      await load();
-    }
+  Future<void> addFuel() async {
+    final odo = TextEditingController(), litres = TextEditingController(), amount = TextEditingController(), note = TextEditingController();
+    DateTime date = DateTime.now();
+    final ok = await showDialog<bool>(context: context, builder: (dc) => StatefulBuilder(builder: (context, setD) => AlertDialog(
+      title: const Text('Add fuel record'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: odo, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: deco('Odometer reading (km)', Icons.speed)),
+        const SizedBox(height: 10), TextField(controller: litres, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: deco('Fuel quantity (litres)', Icons.local_gas_station_outlined)),
+        const SizedBox(height: 10), TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: deco('Amount (NPR रु.)', Icons.payments_outlined)),
+        const SizedBox(height: 10), TextField(controller: note, decoration: deco('Remarks (optional)', Icons.notes)),
+        OutlinedButton.icon(onPressed: () async { final p = await showDatePicker(context: context, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (p != null) setD(() => date = p); }, icon: const Icon(Icons.calendar_month), label: Text('Date: ${fmt(date)}')),
+        const Text('Fuel cost is automatically added to Expenses.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Cancel')), FilledButton(onPressed: () { final o = double.tryParse(odo.text), l = double.tryParse(litres.text), a = double.tryParse(amount.text); if (o == null || l == null || a == null || o <= 0 || l <= 0 || a <= 0) return; if (fuelRows.isNotEmpty && o <= (fuelRows.last['odometer'] as num).toDouble()) return; Navigator.pop(dc, true); }, child: const Text('Save fuel'))],
+    )));
+    if (ok == true) { await DatabaseHelper.instance.insertFuelRecord({'odometer': double.parse(odo.text), 'litres': double.parse(litres.text), 'amount': double.parse(amount.text), 'record_date': date.toIso8601String(), 'remarks': note.text.trim()}); await load(); }
+    odo.dispose(); litres.dispose(); amount.dispose(); note.dispose();
+  }
+
+  Future<void> deleteFuel(Map<String, dynamic> r) async {
+    final yes = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: const Text('Delete fuel record?'), content: const Text('Its linked expense will also be deleted.'), actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete'))]));
+    if (yes == true) { await DatabaseHelper.instance.deleteFuelRecord(r['id'] as int); await load(); }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bluebook = rows.where((r) => r['record_type'] == 'bluebook').toList()
-      ..sort(
-            (a, b) =>
-            (b['record_date'] as String).compareTo(a['record_date'] as String),
-      );
-    final service = rows.where((r) => r['record_type'] == 'service').toList()
-      ..sort(
-            (a, b) =>
-            (b['record_date'] as String).compareTo(a['record_date'] as String),
-      );
-
-    return ListView(
-      padding: const EdgeInsets.all(18),
-      children: [
-        const Text(
-          'Vehicle tracker',
-          style: TextStyle(
-            fontSize: 23,
-            fontWeight: FontWeight.bold,
-            color: navy,
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Your renewal and servicing history, due dates, and expenses.',
-        ),
-        const SizedBox(height: 18),
-        trackerCard(
-          'Blue-book renewal',
-          'bluebook',
-          bluebook,
-          Icons.description_outlined,
-        ),
-        const SizedBox(height: 14),
-        trackerCard(
-          'Vehicle servicing',
-          'service',
-          service,
-          Icons.build_circle_outlined,
-        ),
-      ],
-    );
+    final blue = rows.where((r) => r['record_type'] == 'bluebook').toList()..sort((a,b) => (b['record_date'] as String).compareTo(a['record_date'] as String));
+    final service = rows.where((r) => r['record_type'] == 'service').toList()..sort((a,b) => (b['record_date'] as String).compareTo(a['record_date'] as String));
+    final distanceRecords = fuelRows;
+    double? latestKmL;
+    double? distance;
+    if (distanceRecords.length >= 2) { final previous = distanceRecords[distanceRecords.length-2]; final current = distanceRecords.last; distance = (current['odometer'] as num).toDouble() - (previous['odometer'] as num).toDouble(); final l = (current['litres'] as num).toDouble(); if (distance > 0 && l > 0) latestKmL = distance/l; }
+    final latestOdo = distanceRecords.isEmpty ? null : (distanceRecords.last['odometer'] as num).toDouble();
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('Vehicle tracker', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: navy)),
+      const SizedBox(height: 6), const Text('Mileage, fuel expenses, renewal dates and service history.'),
+      const SizedBox(height: 16),
+      Container(padding: const EdgeInsets.all(16), decoration: card(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [const Icon(Icons.speed, color: primary), const SizedBox(width: 8), const Expanded(child: Text('Mileage tracker', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))), IconButton(onPressed: addFuel, icon: const Icon(Icons.add_circle_outline))]),
+        Row(children: [Expanded(child: _metric('Latest odometer', latestOdo == null ? '—' : '${latestOdo.toStringAsFixed(0)} km')), Expanded(child: _metric('Last distance', distance == null ? '—' : '${distance.toStringAsFixed(1)} km')), Expanded(child: _metric('Mileage', latestKmL == null ? '—' : '${latestKmL.toStringAsFixed(2)} km/L'))]),
+        const SizedBox(height: 8), const Text('Mileage is estimated from the difference between consecutive odometer readings divided by litres entered for the latest fill.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+        const Divider(), if (fuelRows.isEmpty) const Text('No fuel records yet.') else ...fuelRows.reversed.map((r) { final dt = DateTime.tryParse(r['record_date'] as String); return ListTile(contentPadding: EdgeInsets.zero, title: Text('${(r['odometer'] as num).toStringAsFixed(0)} km  •  ${(r['litres'] as num).toStringAsFixed(2)} L'), subtitle: Text('${dt == null ? '' : fmt(dt)}  •  ${cash((r['amount'] as num).toDouble())}'), trailing: IconButton(onPressed: () => deleteFuel(r), icon: const Icon(Icons.delete_outline, color: red))); }),
+        OutlinedButton.icon(onPressed: addFuel, icon: const Icon(Icons.add), label: const Text('Add fuel record')),
+      ])),
+      const SizedBox(height: 14),
+      Row(children: [Expanded(child: _dueSummary('Blue-book renewal', blue, Icons.description_outlined)), const SizedBox(width: 10), Expanded(child: _dueSummary('Next service', service, Icons.build_circle_outlined))]),
+      const SizedBox(height: 14), _recordSection('Blue-book renewal', 'bluebook', blue, Icons.description_outlined),
+      const SizedBox(height: 14), _recordSection('Vehicle servicing', 'service', service, Icons.build_circle_outlined),
+    ]);
   }
 
-  Widget trackerCard(
-      String title,
-      String type,
-      List<Map<String, dynamic>> data,
-      IconData icon,
-      ) {
-    final latest = data.isEmpty ? null : data.first;
-    final due = latest == null || latest['due_date'] == null
-        ? null
-        : DateTime.tryParse(latest['due_date'] as String);
-    final days = due?.difference(DateTime.now()).inDays;
+  Widget _metric(String label, String value) => Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)), const SizedBox(height: 4), Text(value, style: const TextStyle(fontWeight: FontWeight.bold, color: navy))]));
 
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: card(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Add record',
-                onPressed: () => add(type),
-                icon: const Icon(Icons.add_circle_outline),
-              ),
-            ],
-          ),
-          if (latest == null)
-            const Text(
-              'No records saved yet',
-              style: TextStyle(color: Colors.grey),
-            )
-          else ...[
-            if (due != null)
-              Text('Next due: ${fmt(due)}')
-            else
-              const Text(
-                'Next due date not set',
-                style: TextStyle(color: Colors.grey),
-              ),
-            if (days != null)
-              Text(
-                days < 0 ? '${days.abs()} days overdue' : 'Due in $days days',
-                style: TextStyle(
-                  color: days < 0 || days <= 30 ? red : green,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            const SizedBox(height: 12),
-            const Divider(),
-            const Text(
-              'Record history',
-              style: TextStyle(fontWeight: FontWeight.w700, color: navy),
-            ),
-            const SizedBox(height: 8),
-            ...data.asMap().entries.map(
-                  (entry) => recordTile(entry.value, isCompleted: entry.key > 0),
-            ),
-          ],
-          const SizedBox(height: 6),
-          OutlinedButton.icon(
-            onPressed: () => add(type),
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Add record'),
-          ),
-        ],
-      ),
-    );
+  Widget _dueSummary(String title, List<Map<String, dynamic>> data, IconData icon) {
+    if (data.isEmpty) {
+      return Container(padding: const EdgeInsets.all(12), decoration: card(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(icon, color: primary), const SizedBox(height: 8), Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)), const SizedBox(height: 6), const Text('No date set', style: TextStyle(color: Colors.grey, fontSize: 12))]));
+    }
+    final latest = data.first;
+    final due = DateTime.tryParse(latest['due_date'] as String? ?? '');
+    final recorded = DateTime.tryParse(latest['record_date'] as String? ?? '');
+    if (due == null) return const SizedBox.shrink();
+    final today = DateTime.now();
+    final remaining = DateTime(due.year, due.month, due.day).difference(DateTime(today.year, today.month, today.day)).inDays;
+    final total = recorded == null ? 1 : DateTime(due.year, due.month, due.day).difference(DateTime(recorded.year, recorded.month, recorded.day)).inDays.abs().clamp(1, 100000);
+    final progress = (1 - (remaining / total)).clamp(0.0, 1.0);
+    final expired = remaining < 0;
+    final dueSoon = remaining >= 0 && remaining <= 30;
+    final statusColor = expired ? red : dueSoon ? Colors.orange : Colors.green;
+    final status = expired ? 'Overdue by ${remaining.abs()} days' : remaining == 0 ? 'Due today' : '$remaining days left';
+    return Container(padding: const EdgeInsets.all(12), decoration: card(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(icon, color: primary, size: 20), const SizedBox(width: 6), Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12), maxLines: 2))]), const SizedBox(height: 10), Text(status, style: TextStyle(color: statusColor, fontWeight: FontWeight.bold, fontSize: 14)), const SizedBox(height: 8), ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: progress, minHeight: 8, backgroundColor: Colors.grey.shade200, valueColor: AlwaysStoppedAnimation<Color>(statusColor))), const SizedBox(height: 6), Text('Due ${fmt(due)}', style: const TextStyle(fontSize: 10, color: Colors.grey))]));
   }
 
-  Widget recordTile(
-      Map<String, dynamic> record, {
-        required bool isCompleted,
-      }) {
-    final recordDate = DateTime.tryParse(
-      record['record_date'] as String? ?? '',
-    );
-    final dueDate = DateTime.tryParse(record['due_date'] as String? ?? '');
-    final now = DateTime.now();
-    final daysLeft = dueDate?.difference(now).inDays;
-    final totalDays = recordDate != null && dueDate != null
-        ? dueDate.difference(recordDate).inDays
-        : 0;
-    final elapsed = recordDate == null ? 0 : now.difference(recordDate).inDays;
-    final progress = totalDays <= 0
-        ? 1.0
-        : (elapsed / totalDays).clamp(0.0, 1.0).toDouble();
-    final overdue = daysLeft != null && daysLeft < 0;
-    final progressColor = overdue || (daysLeft != null && daysLeft <= 30)
-        ? red
-        : primary;
-    final amount = (record['amount'] as num?)?.toDouble() ?? 0;
-    final remarks = record['remarks'] as String? ?? '';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7F7FC),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE8E8F1)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  recordDate == null
-                      ? 'Record saved'
-                      : 'Recorded ${fmt(recordDate)}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: navy,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isCompleted
-                      ? green.withValues(alpha: 0.12)
-                      : primary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  isCompleted ? 'Completed' : 'Upcoming',
-                  style: TextStyle(
-                    color: isCompleted ? green : primary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Delete record and linked expense',
-                visualDensity: VisualDensity.compact,
-                onPressed: () => deleteRecord(record),
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: red,
-                  size: 20,
-                ),
-              ),
-            ],
-          ),
-          if (!isCompleted && dueDate != null && daysLeft != null) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    fmt(recordDate ?? dueDate),
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
-                ),
-                const Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 14,
-                  color: Colors.grey,
-                ),
-                Expanded(
-                  child: Text(
-                    'Due ${fmt(dueDate)}',
-                    textAlign: TextAlign.end,
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 7),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 8,
-                color: progressColor,
-                backgroundColor: const Color(0xFFE4E4EF),
-              ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              overdue
-                  ? 'Overdue by ${daysLeft.abs()} days'
-                  : 'Time remaining: $daysLeft days',
-              style: TextStyle(
-                fontSize: 12,
-                color: progressColor,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-          const SizedBox(height: 6),
-          Text(
-            'Expense: ${cash(amount)}',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          if (remarks.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                remarks,
-                style: const TextStyle(color: Colors.black54),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  Widget _recordSection(String title, String type, List<Map<String,dynamic>> data, IconData icon) => Container(padding: const EdgeInsets.all(16), decoration: card(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(icon, color: primary), const SizedBox(width: 8), Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))), IconButton(onPressed: () => add(type), icon: const Icon(Icons.add_circle_outline))]), if (data.isEmpty) const Text('No records saved yet') else ...data.map((r) { final due = DateTime.tryParse(r['due_date'] as String? ?? ''); final days = due?.difference(DateTime.now()).inDays; return ListTile(contentPadding: EdgeInsets.zero, title: Text('${fmt(DateTime.parse(r['record_date'] as String))}  •  ${cash((r['amount'] as num).toDouble())}'), subtitle: Text('${r['remarks'] ?? ''}${due == null ? '' : '\nDue ${fmt(due)}${days == null ? '' : days < 0 ? ' • overdue' : ' • $days days left'}'}'), isThreeLine: true, trailing: IconButton(onPressed: () async { await DatabaseHelper.instance.deleteVehicleRecord(r['id'] as int); await vehicleNotifications.cancel(id: (r['id'] as int)*10+30); await vehicleNotifications.cancel(id: (r['id'] as int)*10+7); await vehicleNotifications.cancel(id: (r['id'] as int)*10); await load(); }, icon: const Icon(Icons.delete_outline, color: red))); }), OutlinedButton.icon(onPressed: () => add(type), icon: const Icon(Icons.add), label: const Text('Add record'))]));
 }
+
+
 
 Widget detail(String label, String value) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 6),
