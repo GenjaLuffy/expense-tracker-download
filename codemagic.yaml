@@ -1,0 +1,25 @@
+
+workflows:
+  ios-expense-tracker:
+    name: Expense Tracker iOS Build
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+
+    scripts:
+      - name: Get Flutter dependencies
+        script: flutter pub get
+
+      - name: Analyze Flutter project
+        script: flutter analyze
+
+      - name: Build iOS app (unsigned)
+        script: flutter build ios --release --no-codesign
+
+    artifacts:
+      - build/ios/iphoneos/*.app
+      - /tmp/xcodebuild_logs/*.log
