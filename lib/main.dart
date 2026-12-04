@@ -1721,22 +1721,44 @@ class _TrackerPageState extends State<TrackerPage> {
   }
 
   Future<void> addFuel() async {
-    final odo = TextEditingController(), litres = TextEditingController(), amount = TextEditingController(), note = TextEditingController();
+    final odo = TextEditingController(), litres = TextEditingController(), price = TextEditingController(), note = TextEditingController();
     DateTime date = DateTime.now();
+    double totalCost = 0;
+    final isFirstFuelEntry = fuelRows.isEmpty;
     final ok = await showDialog<bool>(context: context, builder: (dc) => StatefulBuilder(builder: (context, setD) => AlertDialog(
-      title: const Text('Add fuel record'),
+      title: Text(isFirstFuelEntry ? 'Set starting odometer & add fuel' : 'Add fuel record'),
       content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: odo, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: deco('Odometer reading (km)', Icons.speed)),
-        const SizedBox(height: 10), TextField(controller: litres, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: deco('Fuel quantity (litres)', Icons.local_gas_station_outlined)),
-        const SizedBox(height: 10), TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: deco('Amount (NPR रु.)', Icons.payments_outlined)),
+        TextField(controller: odo, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: deco(isFirstFuelEntry ? 'Current ODO reading (km) — one-time starting reading' : 'Current ODO reading (km)', Icons.speed)),
+        const SizedBox(height: 10),
+        TextField(controller: litres, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: deco('Fuel quantity (litres)', Icons.local_gas_station_outlined), onChanged: (_) => setD(() { totalCost = (double.tryParse(litres.text) ?? 0) * (double.tryParse(price.text) ?? 0); })),
+        const SizedBox(height: 10),
+        TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: deco('Price per litre (NPR रु.)', Icons.payments_outlined), onChanged: (_) => setD(() { totalCost = (double.tryParse(litres.text) ?? 0) * (double.tryParse(price.text) ?? 0); })),
+        const SizedBox(height: 12),
+        Container(width: double.infinity, padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: primary.withOpacity(.08), borderRadius: BorderRadius.circular(10)), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          const Text('Total fuel cost', style: TextStyle(fontWeight: FontWeight.w600)),
+          Text(cash(totalCost), style: const TextStyle(fontWeight: FontWeight.bold, color: primary)),
+        ])),
         const SizedBox(height: 10), TextField(controller: note, decoration: deco('Remarks (optional)', Icons.notes)),
         OutlinedButton.icon(onPressed: () async { final p = await showDatePicker(context: context, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (p != null) setD(() => date = p); }, icon: const Icon(Icons.calendar_month), label: Text('Date: ${fmt(date)}')),
-        const Text('Fuel cost is automatically added to Expenses.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+        Text(isFirstFuelEntry ? 'Your current ODO is saved as the starting reading once. Add a new ODO reading with each later fuel entry to calculate mileage.' : 'Mileage is calculated from the distance since the previous ODO reading divided by litres added.', style: const TextStyle(fontSize: 11, color: Colors.grey)),
       ])),
-      actions: [TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Cancel')), FilledButton(onPressed: () { final o = double.tryParse(odo.text), l = double.tryParse(litres.text), a = double.tryParse(amount.text); if (o == null || l == null || a == null || o <= 0 || l <= 0 || a <= 0) return; if (fuelRows.isNotEmpty && o <= (fuelRows.last['odometer'] as num).toDouble()) return; Navigator.pop(dc, true); }, child: const Text('Save fuel'))],
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () {
+          final o = double.tryParse(odo.text), l = double.tryParse(litres.text), p = double.tryParse(price.text);
+          if (o == null || l == null || p == null || o <= 0 || l <= 0 || p <= 0) return;
+          if (fuelRows.isNotEmpty && o <= (fuelRows.last['odometer'] as num).toDouble()) return;
+          totalCost = l * p;
+          Navigator.pop(dc, true);
+        }, child: const Text('Save fuel')),
+      ],
     )));
-    if (ok == true) { await DatabaseHelper.instance.insertFuelRecord({'odometer': double.parse(odo.text), 'litres': double.parse(litres.text), 'amount': double.parse(amount.text), 'record_date': date.toIso8601String(), 'remarks': note.text.trim()}); await load(); }
-    odo.dispose(); litres.dispose(); amount.dispose(); note.dispose();
+    if (ok == true) {
+      final l = double.parse(litres.text), p = double.parse(price.text);
+      await DatabaseHelper.instance.insertFuelRecord({'odometer': double.parse(odo.text), 'litres': l, 'amount': l * p, 'record_date': date.toIso8601String(), 'remarks': '${note.text.trim()}${note.text.trim().isEmpty ? '' : ' • '}Rate: NPR ${p.toStringAsFixed(2)}/L'});
+      await load();
+    }
+    odo.dispose(); litres.dispose(); price.dispose(); note.dispose();
   }
 
   Future<void> deleteFuel(Map<String, dynamic> r) async {
@@ -1842,3 +1864,4 @@ BoxDecoration card() =>
 String fmt(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 String cash(double v) => 'NPR रु. ${v.toStringAsFixed(2)}';
+
