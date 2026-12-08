@@ -133,6 +133,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool loading = true;
   List<Expense> transactions = [];
   String displayUsername = 'User';
+  String historyType = 'All';
+  String historyCategory = 'All';
 
   @override
   void initState() {
@@ -798,24 +800,149 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget history() => ListView(
-    padding: const EdgeInsets.all(18),
-    children: [
-      const Text(
-        'All transactions',
-        style: TextStyle(
-          fontSize: 23,
-          fontWeight: FontWeight.bold,
-          color: navy,
+  Widget history() {
+    final expenseCategories = transactions
+        .where((e) => !e.isIncome)
+        .map((e) => e.category.trim())
+        .where((category) => category.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+    final filtered = transactions.where((e) {
+      final matchesType = historyType == 'All' ||
+          (historyType == 'Income' && e.isIncome) ||
+          (historyType == 'Expenses' && !e.isIncome);
+      final matchesCategory = historyCategory == 'All' ||
+          (!e.isIncome && e.category == historyCategory);
+      return matchesType && matchesCategory;
+    }).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    final filteredExpenses = filtered.where((e) => !e.isIncome).toList();
+    final filteredTotal = filteredExpenses.fold<double>(
+      0, (sum, e) => sum + e.amount,
+    );
+    final categoryTotals = <String, double>{};
+    for (final expense in transactions.where((e) => !e.isIncome)) {
+      categoryTotals.update(
+        expense.category,
+            (value) => value + expense.amount,
+        ifAbsent: () => expense.amount,
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        const Text(
+          'Transaction history',
+          style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: navy),
+        ),
+        const SizedBox(height: 5),
+        const Text('Browse your expenses by category or transaction type.',
+            style: TextStyle(color: Colors.black54)),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFECEE),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.account_balance_wallet_outlined, color: red),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Filtered expenses', style: TextStyle(color: Colors.black54)),
+                  const SizedBox(height: 3),
+                  Text(cash(filteredTotal), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold, color: red)),
+                ]),
+              ),
+              Text('${filtered.length} records', style: const TextStyle(color: Colors.black54)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        const Text('Transaction type', style: TextStyle(fontWeight: FontWeight.w700, color: navy)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, children: ['All', 'Expenses', 'Income'].map((type) =>
+            ChoiceChip(
+              label: Text(type),
+              selected: historyType == type,
+              onSelected: (_) => setState(() {
+                historyType = type;
+                if (type == 'Income') historyCategory = 'All';
+              }),
+            ),
+        ).toList()),
+        const SizedBox(height: 16),
+        const Text('Expense category', style: TextStyle(fontWeight: FontWeight.w700, color: navy)),
+        const SizedBox(height: 8),
+        if (expenseCategories.isEmpty)
+          const Text('Categories will appear when you add expenses.', style: TextStyle(color: Colors.black54))
+        else
+          Wrap(spacing: 8, runSpacing: 2, children: ['All', ...expenseCategories].map((category) =>
+              ChoiceChip(
+                label: Text(category),
+                selected: historyCategory == category,
+                onSelected: (_) => setState(() {
+                  historyCategory = category;
+                  historyType = 'Expenses';
+                }),
+              ),
+          ).toList()),
+        if (categoryTotals.isNotEmpty && historyCategory == 'All' && historyType != 'Income') ...[
+          const SizedBox(height: 16),
+          const Text('Spending by category', style: TextStyle(fontWeight: FontWeight.w700, color: navy)),
+          const SizedBox(height: 8),
+          ...categorySummaryRows(categoryTotals),
+        ],
+        const SizedBox(height: 8),
+        if (filtered.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: Center(child: Text('No transactions match these filters.')),
+          )
+        else ...filtered.map(tile),
+      ],
+    );
+  }
+
+  List<Widget> categorySummaryRows(Map<String, double> totals) {
+    final entries = totals.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final maxValue = entries.fold<double>(0, (max, entry) => entry.value > max ? entry.value : max);
+    return entries.map((entry) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => setState(() {
+          historyCategory = entry.key;
+          historyType = 'Expenses';
+        }),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w600, color: navy))),
+              Text(cash(entry.value), style: const TextStyle(fontWeight: FontWeight.bold, color: red)),
+            ]),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: maxValue == 0 ? 0 : entry.value / maxValue,
+                minHeight: 7,
+                backgroundColor: const Color(0xFFF0EFF8),
+                color: primary,
+              ),
+            ),
+          ]),
         ),
       ),
-      const SizedBox(height: 14),
-      if (transactions.isEmpty)
-        const Text('No transaction history')
-      else
-        ...transactions.map(tile),
-    ],
-  );
+    )).toList();
+  }
 
   Widget tile(Expense e) {
     final color = e.isIncome ? green : red;
@@ -1787,7 +1914,9 @@ class _TrackerPageState extends State<TrackerPage> {
         OutlinedButton.icon(onPressed: addFuel, icon: const Icon(Icons.add), label: const Text('Add fuel record')),
       ])),
       const SizedBox(height: 14),
-      Row(children: [Expanded(child: _dueSummary('Blue-book renewal', blue, Icons.description_outlined)), const SizedBox(width: 10), Expanded(child: _dueSummary('Next service', service, Icons.build_circle_outlined))]),
+      _dueSummary('Blue-book renewal', blue, Icons.description_outlined),
+      const SizedBox(height: 10),
+      _dueSummary('Next service', service, Icons.build_circle_outlined),
       const SizedBox(height: 14), _recordSection('Blue-book renewal', 'bluebook', blue, Icons.description_outlined),
       const SizedBox(height: 14), _recordSection('Vehicle servicing', 'service', service, Icons.build_circle_outlined),
     ]);
@@ -1795,28 +1924,108 @@ class _TrackerPageState extends State<TrackerPage> {
 
   Widget _metric(String label, String value) => Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)), const SizedBox(height: 4), Text(value, style: const TextStyle(fontWeight: FontWeight.bold, color: navy))]));
 
-  Widget _dueSummary(String title, List<Map<String, dynamic>> data, IconData icon) {
-    if (data.isEmpty) {
-      return Container(padding: const EdgeInsets.all(12), decoration: card(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(icon, color: primary), const SizedBox(height: 8), Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)), const SizedBox(height: 6), const Text('No date set', style: TextStyle(color: Colors.grey, fontSize: 12))]));
-    }
-    final latest = data.first;
-    final due = DateTime.tryParse(latest['due_date'] as String? ?? '');
-    final recorded = DateTime.tryParse(latest['record_date'] as String? ?? '');
-    if (due == null) return const SizedBox.shrink();
-    final today = DateTime.now();
-    final remaining = DateTime(due.year, due.month, due.day).difference(DateTime(today.year, today.month, today.day)).inDays;
-    final total = recorded == null ? 1 : DateTime(due.year, due.month, due.day).difference(DateTime(recorded.year, recorded.month, recorded.day)).inDays.abs().clamp(1, 100000);
-    final progress = (1 - (remaining / total)).clamp(0.0, 1.0);
-    final expired = remaining < 0;
-    final dueSoon = remaining >= 0 && remaining <= 30;
-    final statusColor = expired ? red : dueSoon ? Colors.orange : Colors.green;
-    final status = expired ? 'Overdue by ${remaining.abs()} days' : remaining == 0 ? 'Due today' : '$remaining days left';
-    return Container(padding: const EdgeInsets.all(12), decoration: card(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(icon, color: primary, size: 20), const SizedBox(width: 6), Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12), maxLines: 2))]), const SizedBox(height: 10), Text(status, style: TextStyle(color: statusColor, fontWeight: FontWeight.bold, fontSize: 14)), const SizedBox(height: 8), ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: progress, minHeight: 8, backgroundColor: Colors.grey.shade200, valueColor: AlwaysStoppedAnimation<Color>(statusColor))), const SizedBox(height: 6), Text('Due ${fmt(due)}', style: const TextStyle(fontSize: 10, color: Colors.grey))]));
+  int _daysUntil(DateTime due) {
+    final now = DateTime.now();
+    return DateTime(due.year, due.month, due.day).difference(DateTime(now.year, now.month, now.day)).inDays;
   }
 
-  Widget _recordSection(String title, String type, List<Map<String,dynamic>> data, IconData icon) => Container(padding: const EdgeInsets.all(16), decoration: card(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(icon, color: primary), const SizedBox(width: 8), Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))), IconButton(onPressed: () => add(type), icon: const Icon(Icons.add_circle_outline))]), if (data.isEmpty) const Text('No records saved yet') else ...data.map((r) { final due = DateTime.tryParse(r['due_date'] as String? ?? ''); final days = due?.difference(DateTime.now()).inDays; return ListTile(contentPadding: EdgeInsets.zero, title: Text('${fmt(DateTime.parse(r['record_date'] as String))}  •  ${cash((r['amount'] as num).toDouble())}'), subtitle: Text('${r['remarks'] ?? ''}${due == null ? '' : '\nDue ${fmt(due)}${days == null ? '' : days < 0 ? ' • overdue' : ' • $days days left'}'}'), isThreeLine: true, trailing: IconButton(onPressed: () async { await DatabaseHelper.instance.deleteVehicleRecord(r['id'] as int); await vehicleNotifications.cancel(id: (r['id'] as int)*10+30); await vehicleNotifications.cancel(id: (r['id'] as int)*10+7); await vehicleNotifications.cancel(id: (r['id'] as int)*10); await load(); }, icon: const Icon(Icons.delete_outline, color: red))); }), OutlinedButton.icon(onPressed: () => add(type), icon: const Icon(Icons.add), label: const Text('Add record'))]));
-}
+  Widget _statusChip(String label, Color color) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+    decoration: BoxDecoration(color: color.withValues(alpha: .10), borderRadius: BorderRadius.circular(20)),
+    child: Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700)),
+  );
 
+  Widget _dueSummary(String title, List<Map<String, dynamic>> data, IconData icon) {
+    final latest = data.isEmpty ? null : data.first;
+    final due = latest == null ? null : DateTime.tryParse(latest['due_date'] as String? ?? '');
+    final days = due == null ? null : _daysUntil(due);
+    final expired = days != null && days < 0;
+    final soon = days != null && days >= 0 && days <= 30;
+    final color = expired ? red : soon ? Colors.deepOrange : Colors.green.shade700;
+    final status = latest == null ? 'Not added yet' : due == null ? 'Date not set' : expired ? 'Overdue by ${days.abs()} days' : days == 0 ? 'Due today' : soon ? 'Due in $days days' : 'Upcoming';
+    final recorded = latest == null ? null : DateTime.tryParse(latest['record_date'] as String? ?? '');
+    final total = due == null || recorded == null ? 1 : DateTime(due.year,due.month,due.day).difference(DateTime(recorded.year,recorded.month,recorded.day)).inDays.abs().clamp(1,100000);
+    final progress = days == null ? 0.0 : (1 - days / total).clamp(0.0,1.0);
+    return Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.grey.shade200)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [Container(width: 38,height: 38,decoration: BoxDecoration(color: primary.withValues(alpha:.10),borderRadius: BorderRadius.circular(11)),child: Icon(icon,color:primary)), const SizedBox(width:10), Expanded(child: Text(title,style: const TextStyle(fontWeight:FontWeight.w700,fontSize:14))), if (due != null) _statusChip(expired ? 'OVERDUE' : soon ? 'DUE SOON' : 'UPCOMING',color)]),
+      const SizedBox(height:12), Text(status,style:TextStyle(fontSize:17,fontWeight:FontWeight.w800,color:latest == null ? Colors.grey : color)), const SizedBox(height:4),
+      Text(due == null ? 'Add a record to track the due date' : 'Next due: ${fmt(due)}',style:TextStyle(fontSize:12,color:Colors.grey.shade600)),
+      if (due != null) ...[const SizedBox(height:12),ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:progress,minHeight:6,backgroundColor:Colors.grey.shade100,valueColor:AlwaysStoppedAnimation<Color>(color)))],
+      Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>add(title == 'Blue-book renewal' ? 'bluebook':'service'),icon:const Icon(Icons.add,size:16),label:const Text('Add record'))),
+    ]));
+  }
+
+  Widget _recordSection(String title, String type, List<Map<String,dynamic>> data, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.grey.shade200)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(width: 38, height: 38, decoration: BoxDecoration(color: primary.withValues(alpha: .10), borderRadius: BorderRadius.circular(11)), child: Icon(icon, color: primary)),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            Text('${data.length} ${data.length == 1 ? 'record' : 'records'}', style: TextStyle(color: Colors.grey.shade600, fontSize: 11)),
+          ])),
+          FilledButton.tonalIcon(onPressed: () => add(type), icon: const Icon(Icons.add, size: 17), label: const Text('Add')),
+        ]),
+        const SizedBox(height: 10),
+        if (data.isEmpty)
+          Container(width: double.infinity, padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFFF7F8FC), borderRadius: BorderRadius.circular(12)), child: Column(children: [
+            Icon(Icons.event_note_outlined, size: 28, color: Colors.grey.shade500),
+            const SizedBox(height: 7),
+            Text('No ${type == 'bluebook' ? 'renewal' : 'service'} records yet', style: TextStyle(color: Colors.grey.shade700, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 3),
+            Text('Tap Add to save your first record', style: TextStyle(color: Colors.grey.shade500, fontSize: 12)),
+          ]))
+        else
+          SizedBox(height: 340, child: Scrollbar(child: ListView.separated(
+            primary: false,
+            padding: const EdgeInsets.only(right: 5, bottom: 4),
+            itemCount: data.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 9),
+            itemBuilder: (context, index) {
+              final r = data[index];
+              final isLatest = index == 0;
+              final recordDate = DateTime.tryParse(r['record_date'] as String? ?? '');
+              final due = DateTime.tryParse(r['due_date'] as String? ?? '');
+              final days = due == null ? null : _daysUntil(due);
+              final expired = isLatest && days != null && days < 0;
+              final soon = isLatest && days != null && days >= 0 && days <= 30;
+              final color = expired ? red : soon ? Colors.deepOrange : Colors.green.shade700;
+              final status = !isLatest ? 'Previous record' : days == null ? 'Date not set' : expired ? 'Overdue by ${days.abs()} days' : days == 0 ? 'Due today' : soon ? 'Due in $days days' : 'Upcoming';
+              return Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xFFF9FAFD), borderRadius: BorderRadius.circular(13), border: Border.all(color: Colors.grey.shade100)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(recordDate == null ? 'Record date unavailable' : fmt(recordDate), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                    const SizedBox(height: 4),
+                    Text(cash((r['amount'] as num).toDouble()), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: navy)),
+                  ])),
+                  _statusChip(isLatest ? (expired ? 'OVERDUE' : soon ? 'DUE SOON' : days == 0 ? 'DUE TODAY' : 'UPCOMING') : 'PREVIOUS', isLatest ? color : Colors.blueGrey),
+                  IconButton(tooltip: 'Delete record', visualDensity: VisualDensity.compact, onPressed: () async {
+                    await DatabaseHelper.instance.deleteVehicleRecord(r['id'] as int);
+                    await vehicleNotifications.cancel(id: (r['id'] as int) * 10 + 30);
+                    await vehicleNotifications.cancel(id: (r['id'] as int) * 10 + 7);
+                    await vehicleNotifications.cancel(id: (r['id'] as int) * 10);
+                    await load();
+                  }, icon: const Icon(Icons.delete_outline, color: red)),
+                ]),
+                if ((r['remarks'] as String? ?? '').trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5), child: Text((r['remarks'] as String).trim(), style: TextStyle(fontSize: 12, color: Colors.grey.shade700))),
+                const Divider(height: 18),
+                Row(children: [
+                  Icon(Icons.event_available_outlined, size: 16, color: Colors.grey.shade600),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text(due == null ? 'Next due date not set' : 'Next due: ${fmt(due)}', style: TextStyle(fontSize: 12, color: Colors.grey.shade700))),
+                  if (isLatest && due != null) _statusChip(status, color),
+                ]),
+              ]));
+            },
+          ))),
+      ]),
+    );
+  }
+
+}
 
 
 Widget detail(String label, String value) => Padding(
