@@ -51,9 +51,10 @@ Future<void> scheduleVehicleReminder({required int id, required String title, re
   }
 }
 
-const primary = Color(0xFF635BDB);
-const navy = Color(0xFF191B3A);
-const background = Color(0xFFF6F7FC);
+const primary = Color(0xFF6257D9);
+const navy = Color(0xFF242044);
+const background = Color(0xFFF7F6FC);
+const surfaceTint = Color(0xFFECEAFF);
 const green = Color(0xFF16A779);
 const red = Color(0xFFE65C69);
 
@@ -115,7 +116,86 @@ class ExpenseTrackerApp extends StatelessWidget {
     theme: ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: background,
-      colorScheme: ColorScheme.fromSeed(seedColor: primary),
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: primary,
+        brightness: Brightness.light,
+        surface: Colors.white,
+      ),
+      fontFamily: 'Roboto',
+      textTheme: const TextTheme(
+        headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: navy, height: 1.15),
+        titleLarge: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: navy),
+        titleMedium: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: navy),
+        bodyLarge: TextStyle(fontSize: 14, color: navy, height: 1.35),
+        bodyMedium: TextStyle(fontSize: 13, color: navy, height: 1.35),
+        labelLarge: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      ),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: background,
+        foregroundColor: navy,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          color: navy, fontSize: 20, fontWeight: FontWeight.w800,
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.white,
+        indicatorColor: surfaceTint,
+        elevation: 8,
+        height: 68,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+          fontSize: 11,
+          fontWeight: states.contains(WidgetState.selected)
+              ? FontWeight.w800 : FontWeight.w500,
+          color: states.contains(WidgetState.selected) ? primary : Colors.grey.shade600,
+        )),
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFFF8F7FD),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFEAE8F4))),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: primary, width: 1.5)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: primary, foregroundColor: Colors.white,
+          minimumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: primary, minimumSize: const Size(44, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          side: const BorderSide(color: Color(0xFFDCD8F7)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: const Color(0xFFF1F0FA), selectedColor: surfaceTint,
+        side: BorderSide.none, labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: navy),
+        secondaryLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: primary),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        backgroundColor: primary,
+        foregroundColor: Colors.white,
+        elevation: 3,
+        shape: StadiumBorder(),
+      ),
       iconTheme: const IconThemeData(color: navy, size: 22),
     ),
     home: const DashboardScreen(),
@@ -407,6 +487,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ];
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 64,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -430,13 +511,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ],
         ),
         actions: [
-          IconButton(
-            onPressed: () => setState(() => tab = 4),
-            icon: const Icon(Icons.notifications_active_outlined),
-          ),
-          IconButton(
-            onPressed: () => setState(() => tab = 5),
-            icon: const Icon(Icons.person_rounded),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: IconButton.filledTonal(
+              tooltip: 'Profile',
+              onPressed: () => setState(() => tab = 5),
+              style: IconButton.styleFrom(
+                backgroundColor: surfaceTint, foregroundColor: primary,
+                fixedSize: const Size(42, 42),
+              ),
+              icon: const Icon(Icons.person_rounded, size: 21),
+            ),
           ),
         ],
       ),
@@ -463,11 +548,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       )
           : null,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        selectedIndex: tab == 5 ? 0 : tab,
         onDestinationSelected: (v) {
           setState(() => tab = v);
           if (v == 0 || v == 2 || v == 4) refresh();
-          if (v == 0 || v == 5) loadUsername();
+          if (v == 0) loadUsername();
         },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Home'),
@@ -487,17 +573,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             icon: Icon(Icons.history_rounded),
             label: 'History',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.person_rounded),
-            label: 'Profile',
-          ),
         ],
       ),
     );
   }
 
   Widget home() => ListView(
-    padding: const EdgeInsets.all(18),
+    padding: const EdgeInsets.fromLTRB(18, 16, 18, 104),
     children: [
       Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -769,7 +851,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final items = transactions.where((e) => e.isIncome == isIncome).toList();
     final total = isIncome ? income : spending;
     return ListView(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 104),
       children: [
         Container(
           padding: const EdgeInsets.all(20),
@@ -801,12 +883,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget history() {
-    final expenseCategories = transactions
+    final expenseCategories = <String>{'Food', 'Clothes', 'Utils', 'Others', ...transactions
         .where((e) => !e.isIncome)
         .map((e) => e.category.trim())
-        .where((category) => category.isNotEmpty)
-        .toSet()
-        .toList()
+        .where((category) => category.isNotEmpty)}.toList()
       ..sort();
     final filtered = transactions.where((e) {
       final matchesType = historyType == 'All' ||
@@ -831,7 +911,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     return ListView(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 104),
       children: [
         const Text(
           'Transaction history',
@@ -853,9 +933,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Filtered expenses', style: TextStyle(color: Colors.black54)),
+                  Text(
+                    historyType == 'Income'
+                        ? 'Total income'
+                        : historyCategory == 'All'
+                        ? 'Total expenses'
+                        : 'Total $historyCategory expenses',
+                    style: const TextStyle(color: Colors.black54),
+                  ),
                   const SizedBox(height: 3),
-                  Text(cash(filteredTotal), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold, color: red)),
+                  Text(
+                    cash(historyType == 'Income'
+                        ? filtered.fold<double>(0, (sum, e) => sum + e.amount)
+                        : filteredTotal),
+                    style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold, color: red),
+                  ),
                 ]),
               ),
               Text('${filtered.length} records', style: const TextStyle(color: Colors.black54)),
@@ -963,7 +1055,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
           e.title,
           style: const TextStyle(fontWeight: FontWeight.w600, color: navy),
         ),
-        subtitle: Text('${e.category} • ${fmt(e.date)}'),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!e.isIncome)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: primary.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    e.category.trim().isEmpty ? 'Others' : e.category,
+                    style: const TextStyle(
+                      color: primary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                )
+              else
+                const Text('Income', style: TextStyle(color: green, fontSize: 11, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(fmt(e.date), style: const TextStyle(color: Colors.black54, fontSize: 12)),
+            ],
+          ),
+        ),
         trailing: Text(
           '${e.isIncome ? '+' : '-'}${cash(e.amount)}',
           style: TextStyle(color: color, fontWeight: FontWeight.bold),
@@ -980,11 +1100,13 @@ class AddExpensePage extends StatefulWidget {
 }
 
 class _AddExpensePageState extends State<AddExpensePage> {
+  static const List<String> itemCategories = ['Food', 'Clothes', 'Utils', 'Others'];
   List<Map<String, dynamic>> savedItems = [];
   bool loading = true;
   final picker = ImagePicker();
   final TextEditingController searchController = TextEditingController();
   String searchQuery = '';
+  String selectedItemCategory = 'All';
 
   @override
   void initState() {
@@ -1028,6 +1150,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
         if (existingNames.add(food.toLowerCase())) {
           await txn.insert('catalogue_items', {
             'name': food,
+            'category': 'Food',
             'image_path': null,
             'image_data': null,
           });
@@ -1053,6 +1176,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
   Future<void> addItem() async {
     final name = TextEditingController();
     Uint8List? imageData;
+    String selectedCategory = 'Food';
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -1064,6 +1188,13 @@ class _AddExpensePageState extends State<AddExpensePage> {
               TextField(
                 controller: name,
                 decoration: deco('Item name', Icons.inventory_2_outlined),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: selectedCategory,
+                decoration: deco('Choose category', Icons.category_outlined),
+                items: itemCategories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                onChanged: (value) { if (value != null) setDialog(() => selectedCategory = value); },
               ),
               const SizedBox(height: 12),
               OutlinedButton.icon(
@@ -1122,6 +1253,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
     if (result == true) {
       await DatabaseHelper.instance.insertCatalogueItem({
         'name': name.text.trim(),
+        'category': selectedCategory,
         'image_path': null,
         'image_data': imageData,
       });
@@ -1133,6 +1265,8 @@ class _AddExpensePageState extends State<AddExpensePage> {
   Future<void> editItem(Map<String, dynamic> item) async {
     final name = TextEditingController(text: item['name'] as String? ?? '');
     Uint8List? imageData = item['image_data'] as Uint8List?;
+    String selectedCategory = item['category'] as String? ?? 'Others';
+    if (!itemCategories.contains(selectedCategory)) selectedCategory = 'Others';
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -1144,6 +1278,13 @@ class _AddExpensePageState extends State<AddExpensePage> {
               TextField(
                 controller: name,
                 decoration: deco('Item name', Icons.inventory_2_outlined),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: selectedCategory,
+                decoration: deco('Choose category', Icons.category_outlined),
+                items: itemCategories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                onChanged: (value) { if (value != null) setDialog(() => selectedCategory = value); },
               ),
               const SizedBox(height: 12),
               OutlinedButton.icon(
@@ -1191,6 +1332,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
     if (result == true) {
       await DatabaseHelper.instance.updateCatalogueItem(item['id'] as int, {
         'name': name.text.trim(),
+        'category': selectedCategory,
         'image_path': null,
         'image_data': imageData,
       });
@@ -1306,7 +1448,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
       await db.transaction((txn) async {
         final transactionId = await txn.insert('transactions', {
           'title': item['name'],
-          'category': 'Other',
+          'category': item['category'] as String? ?? 'Others',
           'amount': total,
           'isIncome': 0,
           'date': now.toIso8601String(),
@@ -1345,7 +1487,10 @@ class _AddExpensePageState extends State<AddExpensePage> {
     final query = searchQuery.trim().toLowerCase();
     final filteredItems = savedItems.where((item) {
       final name = (item['name'] as String? ?? '').toLowerCase();
-      return name.contains(query);
+      final category = (item['category'] as String? ?? 'Others').trim();
+      final matchesSearch = name.contains(query);
+      final matchesCategory = selectedItemCategory == 'All' || category == selectedItemCategory;
+      return matchesSearch && matchesCategory;
     }).toList();
 
     return Scaffold(
@@ -1364,7 +1509,32 @@ class _AddExpensePageState extends State<AddExpensePage> {
           : Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Choose category', style: TextStyle(fontWeight: FontWeight.w700, color: navy)),
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: ['All', ...itemCategories].map((category) => Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(category),
+                        selected: selectedItemCategory == category,
+                        onSelected: (_) => setState(() => selectedItemCategory = category),
+                      ),
+                    )).toList(),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text('${filteredItems.length} items', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
             child: TextField(
               controller: searchController,
               onChanged: (value) =>
@@ -1410,7 +1580,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
               child: Text('No matching expenses found.'),
             )
                 : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
               itemCount: filteredItems.length,
               itemBuilder: (context, index) {
                 final item = filteredItems[index];
@@ -1436,8 +1606,8 @@ class _AddExpensePageState extends State<AddExpensePage> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    subtitle: const Text(
-                      'Tap to add an expense',
+                    subtitle: Text(
+                      '${item['category'] ?? 'Others'} • Tap to add an expense',
                     ),
                     trailing: PopupMenuButton<String>(
                       onSelected: (v) {
@@ -1644,7 +1814,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     if (!loaded) return const Center(child: CircularProgressIndicator());
     return ListView(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 104),
       children: [
         Container(
           padding: const EdgeInsets.all(20),
@@ -1902,7 +2072,7 @@ class _TrackerPageState extends State<TrackerPage> {
     double? distance;
     if (distanceRecords.length >= 2) { final previous = distanceRecords[distanceRecords.length-2]; final current = distanceRecords.last; distance = (current['odometer'] as num).toDouble() - (previous['odometer'] as num).toDouble(); final l = (current['litres'] as num).toDouble(); if (distance > 0 && l > 0) latestKmL = distance/l; }
     final latestOdo = distanceRecords.isEmpty ? null : (distanceRecords.last['odometer'] as num).toDouble();
-    return ListView(padding: const EdgeInsets.all(18), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(18, 16, 18, 104), children: [
       const Text('Vehicle tracker', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: navy)),
       const SizedBox(height: 6), const Text('Mileage, fuel expenses, renewal dates and service history.'),
       const SizedBox(height: 16),
@@ -2068,8 +2238,14 @@ InputDecoration deco(String label, IconData icon) => InputDecoration(
   ),
 );
 
-BoxDecoration card() =>
-    BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(19));
+BoxDecoration card() => BoxDecoration(
+  color: Colors.white,
+  borderRadius: BorderRadius.circular(22),
+  border: Border.all(color: const Color(0xFFEDEBF6), width: 0.8),
+  boxShadow: const [
+    BoxShadow(color: Color(0x0D29205C), blurRadius: 18, offset: Offset(0, 6)),
+  ],
+);
 String fmt(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 String cash(double v) => 'NPR रु. ${v.toStringAsFixed(2)}';

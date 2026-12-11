@@ -16,7 +16,7 @@ class DatabaseHelper {
   Future<Database> _initDB(String fileName) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, fileName);
-    return openDatabase(path, version: 6,
+    return openDatabase(path, version: 7,
         onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
         onCreate: _createDB, onUpgrade: _upgradeDB);
   }
@@ -68,6 +68,14 @@ class DatabaseHelper {
     if (oldVersion < 6) {
       await _createFuelRecordsTable(db);
     }
+    if (oldVersion < 7) {
+      final columns = await db.rawQuery('PRAGMA table_info(catalogue_items)');
+      if (!columns.any((c) => c['name'] == 'category')) {
+        await db.execute("ALTER TABLE catalogue_items ADD COLUMN category TEXT NOT NULL DEFAULT 'Others'");
+      }
+      // Keep historical generic categories consistent with the new category names.
+      await db.update('transactions', {'category': 'Others'}, where: 'category = ?', whereArgs: ['Other']);
+    }
   }
 
   Future<void> _addBlobColumn(DatabaseExecutor db, String table, String column) async {
@@ -118,7 +126,7 @@ class DatabaseHelper {
   Future<void> _createCatalogueTables(Database db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS catalogue_items (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL, image_path TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)''');
+      name TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'Others', image_path TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)''');
     await db.execute('''CREATE TABLE IF NOT EXISTS profile (
       id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL)''');
   }
