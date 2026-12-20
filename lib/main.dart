@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -16,7 +17,12 @@ final FlutterLocalNotificationsPlugin vehicleNotifications = FlutterLocalNotific
 
 Future<void> initializeVehicleNotifications() async {
   tz_data.initializeTimeZones();
-  tz.setLocalLocation(tz.getLocation('Asia/Kathmandu'));
+  try {
+    final zone = await FlutterTimezone.getLocalTimezone();
+    tz.setLocalLocation(tz.getLocation(zone.identifier));
+  } catch (_) {
+    tz.setLocalLocation(tz.getLocation('Asia/Kathmandu'));
+  }
   const settings = InitializationSettings(
     android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     iOS: DarwinInitializationSettings(),
@@ -31,16 +37,25 @@ Future<void> main() async {
   runApp(const ExpenseTrackerApp());
 }
 
+const _reminderOffsets = [30, 7, 0];
+int _reminderId(int recordId, int daysBefore) => recordId * 100 + daysBefore;
+
+Future<void> cancelVehicleReminders(int recordId) async {
+  for (final d in _reminderOffsets) {
+    await vehicleNotifications.cancel(id: _reminderId(recordId, d));
+  }
+}
+
 Future<void> scheduleVehicleReminder({required int id, required String title, required DateTime dueDate}) async {
   const details = NotificationDetails(
     android: AndroidNotificationDetails('vehicle_reminders', 'Vehicle reminders', channelDescription: 'Blue-book renewal and vehicle service reminders', importance: Importance.max, priority: Priority.high),
     iOS: DarwinNotificationDetails(),
   );
-  for (final daysBefore in [30, 7, 0]) {
+  for (final daysBefore in _reminderOffsets) {
     final when = DateTime(dueDate.year, dueDate.month, dueDate.day).subtract(Duration(days: daysBefore)).add(const Duration(hours: 9));
     if (when.isAfter(DateTime.now())) {
       await vehicleNotifications.zonedSchedule(
-        id: id * 10 + daysBefore,
+        id: _reminderId(id, daysBefore),
         title: title,
         body: daysBefore == 0 ? 'Due today' : 'Due in $daysBefore days',
         scheduledDate: tz.TZDateTime.from(when, tz.local),
@@ -210,6 +225,7 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   int tab = 0;
+  final trackerKey = GlobalKey<_TrackerPageState>();
   bool loading = true;
   List<Expense> transactions = [];
   String displayUsername = 'User';
@@ -231,8 +247,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final data =
         jsonDecode(await file.readAsString()) as Map<String, dynamic>;
         final saved = (data['username'] as String? ?? '').trim();
-        if (saved.isNotEmpty && mounted)
+        if (saved.isNotEmpty && mounted) {
           setState(() => displayUsername = saved);
+        }
       }
     } catch (_) {}
   }
@@ -326,9 +343,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
-                  value: category,
+                  initialValue: category,
                   decoration: deco('Category', Icons.category_outlined),
-                  items: ['Salary', 'Business', 'Freelance', 'Gift', 'Other']
+                  items: ['Salary', 'Business', 'Freelance', 'Gift', 'Others']
                       .map((v) => DropdownMenuItem(value: v, child: Text(v)))
                       .toList(),
                   onChanged: (v) {
@@ -393,6 +410,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
       await refresh();
       message('Income saved');
     }
+  }
+
+  Future<void> chooseTransactionType() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFFE5F6EF), child: Icon(Icons.savings_outlined, color: green)),
+                title: const Text('Add income', style: TextStyle(fontWeight: FontWeight.w700)),
+                onTap: () => Navigator.pop(sheet, 'income'),
+              ),
+              ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFFFFECEE), child: Icon(Icons.receipt_long_outlined, color: red)),
+                title: const Text('Add expense', style: TextStyle(fontWeight: FontWeight.w700)),
+                onTap: () => Navigator.pop(sheet, 'expense'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice == 'income') await addIncome();
+    if (choice == 'expense') await addExpense();
   }
 
   Future<void> addExpense() async {
@@ -481,7 +527,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       home(),
       listPage(true),
       listPage(false),
-      const TrackerPage(),
+      TrackerPage(key: trackerKey),
       history(),
       const ProfilePage(),
     ];
@@ -534,7 +580,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ? addIncome
             : tab == 2
             ? addExpense
-            : () => setState(() => tab = 2),
+            : chooseTransactionType,
         backgroundColor: primary,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_rounded),
@@ -543,7 +589,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ? 'Add income'
               : tab == 2
               ? 'Add expense'
-              : 'Add transaction',
+              : 'Add',
         ),
       )
           : null,
@@ -553,6 +599,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         onDestinationSelected: (v) {
           setState(() => tab = v);
           if (v == 0 || v == 2 || v == 4) refresh();
+          if (v == 3) trackerKey.currentState?.load();
           if (v == 0) loadUsername();
         },
         destinations: const [
@@ -640,22 +687,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
               style: TextStyle(color: Colors.white70),
             ),
             const SizedBox(height: 8),
-            Text(
-              cash(balance),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 30,
-                fontWeight: FontWeight.bold,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                cash(balance),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 30,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
-            const Divider(color: Colors.white24, height: 28),
+            const SizedBox(height: 6),
             Text(
-              'This month income  ${cash(monthlyIncome)}',
-              style: const TextStyle(color: Colors.white),
-            ),
-            Text(
-              'This month expenses  ${cash(monthlySpending)}',
-              style: const TextStyle(color: Colors.white),
+              'This month: ${cash(monthlyIncome - monthlySpending)}',
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
             ),
           ],
         ),
@@ -680,47 +727,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
       const SizedBox(height: 10),
       monthlyFinanceChart(),
       const SizedBox(height: 22),
-      Container(
-        height: 370,
-        padding: const EdgeInsets.all(14),
-        decoration: card(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Recent transactions',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: navy,
-                    ),
-                  ),
-                ),
-                Text(
-                  '${transactions.length} records',
-                  style: const TextStyle(color: Colors.grey, fontSize: 12),
-                ),
-              ],
+      Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Recent transactions',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: navy),
             ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: transactions.isEmpty
-                  ? const Center(child: Text('No transactions yet'))
-                  : Scrollbar(
-                child: ListView.separated(
-                  padding: EdgeInsets.zero,
-                  itemCount: transactions.length,
-                  itemBuilder: (context, index) => tile(transactions[index]),
-                  separatorBuilder: (_, __) => const SizedBox(height: 2),
-                ),
-              ),
+          ),
+          if (transactions.length > 5)
+            TextButton(
+              onPressed: () => setState(() => tab = 4),
+              child: const Text('View all'),
             ),
-          ],
-        ),
+        ],
       ),
+      const SizedBox(height: 6),
+      if (transactions.isEmpty)
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 28),
+          decoration: card(),
+          child: const Center(child: Text('No transactions yet', style: TextStyle(color: Colors.black54))),
+        )
+      else
+        ...transactions.take(5).map(tile),
     ],
   );
 
@@ -809,13 +839,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       ),
     );
-  }
-
-  String _chartAmount(double value) {
-    if (value >= 10000000) return 'रु.${(value / 10000000).toStringAsFixed(1)}Cr';
-    if (value >= 100000) return 'रु.${(value / 100000).toStringAsFixed(1)}L';
-    if (value >= 1000) return 'रु.${(value / 1000).toStringAsFixed(1)}K';
-    return 'रु.${value.toStringAsFixed(0)}';
   }
 
   Widget _chartLegend(Color color, String label) => Row(
@@ -924,12 +947,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: const Color(0xFFFFECEE),
+            color: historyType == 'Income' ? const Color(0xFFE5F6EF) : const Color(0xFFFFECEE),
             borderRadius: BorderRadius.circular(18),
           ),
           child: Row(
             children: [
-              const Icon(Icons.account_balance_wallet_outlined, color: red),
+              Icon(Icons.account_balance_wallet_outlined, color: historyType == 'Income' ? green : red),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -946,7 +969,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     cash(historyType == 'Income'
                         ? filtered.fold<double>(0, (sum, e) => sum + e.amount)
                         : filteredTotal),
-                    style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold, color: red),
+                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold, color: historyType == 'Income' ? green : red),
                   ),
                 ]),
               ),
@@ -963,7 +986,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               selected: historyType == type,
               onSelected: (_) => setState(() {
                 historyType = type;
-                if (type == 'Income') historyCategory = 'All';
+                if (type != 'Expenses') historyCategory = 'All';
               }),
             ),
         ).toList()),
@@ -1166,17 +1189,19 @@ class _AddExpensePageState extends State<AddExpensePage> {
   Future<void> loadItems() async {
     await seedDefaultCatalogueItems();
     final rows = await DatabaseHelper.instance.getCatalogueItems();
-    if (mounted)
+    if (mounted) {
       setState(() {
         savedItems = rows;
         loading = false;
       });
+    }
   }
 
   Future<void> addItem() async {
     final name = TextEditingController();
     Uint8List? imageData;
     String selectedCategory = 'Food';
+    String? error;
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -1191,7 +1216,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                value: selectedCategory,
+                initialValue: selectedCategory,
                 decoration: deco('Choose category', Icons.category_outlined),
                 items: itemCategories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                 onChanged: (value) { if (value != null) setDialog(() => selectedCategory = value); },
@@ -1208,10 +1233,9 @@ class _AddExpensePageState extends State<AddExpensePage> {
                       imageData = await compressPhotoUnder1MB(image.path);
                       setDialog(() {});
                     } catch (e) {
-                      if (context.mounted)
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(SnackBar(content: Text(e.toString())));
+                      if (context.mounted) {
+                        setDialog(() => error = e.toString().replaceFirst('Exception: ', ''));
+                      }
                     }
                   }
                 },
@@ -1227,6 +1251,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Image.memory(imageData!, height: 100),
                 ),
+              if (error != null) _dialogError(error!),
             ],
           ),
           actions: [
@@ -1237,9 +1262,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
             FilledButton(
               onPressed: () {
                 if (name.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Enter an item name')),
-                  );
+                  setDialog(() => error = 'Enter an item name');
                   return;
                 }
                 Navigator.pop(dialogContext, true);
@@ -1267,6 +1290,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
     Uint8List? imageData = item['image_data'] as Uint8List?;
     String selectedCategory = item['category'] as String? ?? 'Others';
     if (!itemCategories.contains(selectedCategory)) selectedCategory = 'Others';
+    String? error;
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -1281,7 +1305,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                value: selectedCategory,
+                initialValue: selectedCategory,
                 decoration: deco('Choose category', Icons.category_outlined),
                 items: itemCategories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                 onChanged: (value) { if (value != null) setDialog(() => selectedCategory = value); },
@@ -1298,10 +1322,9 @@ class _AddExpensePageState extends State<AddExpensePage> {
                       imageData = await compressPhotoUnder1MB(image.path);
                       setDialog(() {});
                     } catch (e) {
-                      if (context.mounted)
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(SnackBar(content: Text(e.toString())));
+                      if (context.mounted) {
+                        setDialog(() => error = e.toString().replaceFirst('Exception: ', ''));
+                      }
                     }
                   }
                 },
@@ -1313,6 +1336,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
                 ),
               ),
               if (imageData != null) Image.memory(imageData!, height: 90),
+              if (error != null) _dialogError(error!),
             ],
           ),
           actions: [
@@ -1321,8 +1345,13 @@ class _AddExpensePageState extends State<AddExpensePage> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, name.text.trim().isNotEmpty),
+              onPressed: () {
+                if (name.text.trim().isEmpty) {
+                  setDialog(() => error = 'Enter an item name');
+                  return;
+                }
+                Navigator.pop(dialogContext, true);
+              },
               child: const Text('Save'),
             ),
           ],
@@ -1369,9 +1398,10 @@ class _AddExpensePageState extends State<AddExpensePage> {
     final quantity = TextEditingController(text: '1');
     final amount = TextEditingController();
     final description = TextEditingController();
+    String? error;
     final result = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
         title: Text(item['name'] as String),
         content: SingleChildScrollView(
           child: Column(
@@ -1412,6 +1442,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
                 maxLines: 3,
                 decoration: deco('Description', Icons.notes_rounded),
               ),
+              if (error != null) _dialogError(error!),
             ],
           ),
         ),
@@ -1425,11 +1456,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
               final q = double.tryParse(quantity.text.trim());
               final a = double.tryParse(amount.text.trim());
               if (q == null || q <= 0 || a == null || a <= 0) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Enter a valid quantity and amount'),
-                  ),
-                );
+                setDialog(() => error = 'Enter a valid quantity and amount');
                 return;
               }
               Navigator.pop(dialogContext, true);
@@ -1437,7 +1464,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
             child: const Text('Save Expense'),
           ),
         ],
-      ),
+      )),
     );
     if (result == true) {
       final q = double.parse(quantity.text.trim());
@@ -1465,10 +1492,11 @@ class _AddExpensePageState extends State<AddExpensePage> {
           'description': description.text.trim(),
         });
       });
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Saved expense: ${cash(total)}')),
         );
+      }
       if (mounted) Navigator.pop(context, true);
     }
     quantity.dispose();
@@ -1722,10 +1750,11 @@ class _ProfilePageState extends State<ProfilePage> {
       imageData: profilePhotoData,
     );
     if (mounted) setState(() {});
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profile saved on this phone')),
       );
+    }
   }
 
   Future<void> uploadProfilePhoto() async {
@@ -1735,18 +1764,20 @@ class _ProfilePageState extends State<ProfilePage> {
       profilePhotoData = await compressPhotoUnder1MB(image.path);
       await saveProfile();
       if (mounted) setState(() {});
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Photo saved in database (${(profilePhotoData!.length / 1024).toStringAsFixed(0)} KB)',
+              'Photo saved (${(profilePhotoData!.length / 1024).toStringAsFixed(0)} KB)',
             ),
           ),
         );
+      }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
@@ -1856,17 +1887,20 @@ class _ProfilePageState extends State<ProfilePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${first.text} ${last.text}',
+                      '${first.text} ${last.text}'.trim().isEmpty
+                          ? 'Your profile'
+                          : '${first.text} ${last.text}'.trim(),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    Text(
-                      '@${username.text}',
-                      style: const TextStyle(color: Colors.white70),
-                    ),
+                    if (username.text.trim().isNotEmpty)
+                      Text(
+                        '@${username.text.trim()}',
+                        style: const TextStyle(color: Colors.white70),
+                      ),
                   ],
                 ),
               ),
@@ -1998,6 +2032,7 @@ class _TrackerPageState extends State<TrackerPage> {
     final note = TextEditingController();
     DateTime recordDate = DateTime.now();
     DateTime dueDate = DateTime.now().add(Duration(days: type == 'bluebook' ? 365 : 180));
+    String? error;
     final ok = await showDialog<bool>(context: context, builder: (dc) => StatefulBuilder(builder: (context, setD) => AlertDialog(
       title: Text(type == 'bluebook' ? 'Blue-book renewal' : 'Vehicle service'),
       content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -2006,11 +2041,12 @@ class _TrackerPageState extends State<TrackerPage> {
         OutlinedButton.icon(onPressed: () async { final p = await showDatePicker(context: context, initialDate: recordDate, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (p != null) setD(() => recordDate = p); }, icon: const Icon(Icons.calendar_month), label: Text('Record date: ${fmt(recordDate)}')),
         OutlinedButton.icon(onPressed: () async { final p = await showDatePicker(context: context, initialDate: dueDate, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (p != null) setD(() => dueDate = p); }, icon: const Icon(Icons.event), label: Text('Next due: ${fmt(dueDate)}')),
         const Text('The amount is also added to Expenses.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+        if (error != null) _dialogError(error!),
       ])),
-      actions: [TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Cancel')), FilledButton(onPressed: () { final v = double.tryParse(amount.text); if (v == null || v <= 0 || dueDate.isBefore(recordDate)) return; Navigator.pop(dc, true); }, child: const Text('Save'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Cancel')), FilledButton(onPressed: () { final v = double.tryParse(amount.text.trim()); if (v == null || v <= 0) { setD(() => error = 'Enter a valid amount'); return; } if (dueDate.isBefore(recordDate)) { setD(() => error = 'Next due date must be after the record date'); return; } Navigator.pop(dc, true); }, child: const Text('Save'))],
     )));
     if (ok == true) {
-      final id = await DatabaseHelper.instance.insertVehicleRecord({'record_type': type, 'record_date': recordDate.toIso8601String(), 'due_date': dueDate.toIso8601String(), 'amount': double.parse(amount.text), 'remarks': note.text.trim(), 'image_path': null});
+      final id = await DatabaseHelper.instance.insertVehicleRecord({'record_type': type, 'record_date': recordDate.toIso8601String(), 'due_date': dueDate.toIso8601String(), 'amount': double.parse(amount.text.trim()), 'remarks': note.text.trim(), 'image_path': null});
       await scheduleVehicleReminder(id: id, title: type == 'bluebook' ? 'Blue-book renewal reminder' : 'Vehicle service reminder', dueDate: dueDate);
       await load();
     }
@@ -2022,6 +2058,7 @@ class _TrackerPageState extends State<TrackerPage> {
     DateTime date = DateTime.now();
     double totalCost = 0;
     final isFirstFuelEntry = fuelRows.isEmpty;
+    String? error;
     final ok = await showDialog<bool>(context: context, builder: (dc) => StatefulBuilder(builder: (context, setD) => AlertDialog(
       title: Text(isFirstFuelEntry ? 'Set starting odometer & add fuel' : 'Add fuel record'),
       content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -2031,20 +2068,21 @@ class _TrackerPageState extends State<TrackerPage> {
         const SizedBox(height: 10),
         TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: deco('Price per litre (NPR रु.)', Icons.payments_outlined), onChanged: (_) => setD(() { totalCost = (double.tryParse(litres.text) ?? 0) * (double.tryParse(price.text) ?? 0); })),
         const SizedBox(height: 12),
-        Container(width: double.infinity, padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: primary.withOpacity(.08), borderRadius: BorderRadius.circular(10)), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Container(width: double.infinity, padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: primary.withValues(alpha: .08), borderRadius: BorderRadius.circular(10)), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           const Text('Total fuel cost', style: TextStyle(fontWeight: FontWeight.w600)),
           Text(cash(totalCost), style: const TextStyle(fontWeight: FontWeight.bold, color: primary)),
         ])),
         const SizedBox(height: 10), TextField(controller: note, decoration: deco('Remarks (optional)', Icons.notes)),
         OutlinedButton.icon(onPressed: () async { final p = await showDatePicker(context: context, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (p != null) setD(() => date = p); }, icon: const Icon(Icons.calendar_month), label: Text('Date: ${fmt(date)}')),
         Text(isFirstFuelEntry ? 'Your current ODO is saved as the starting reading once. Add a new ODO reading with each later fuel entry to calculate mileage.' : 'Mileage is calculated from the distance since the previous ODO reading divided by litres added.', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+        if (error != null) _dialogError(error!),
       ])),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Cancel')),
         FilledButton(onPressed: () {
           final o = double.tryParse(odo.text), l = double.tryParse(litres.text), p = double.tryParse(price.text);
-          if (o == null || l == null || p == null || o <= 0 || l <= 0 || p <= 0) return;
-          if (fuelRows.isNotEmpty && o <= (fuelRows.last['odometer'] as num).toDouble()) return;
+          if (o == null || l == null || p == null || o <= 0 || l <= 0 || p <= 0) { setD(() => error = 'Enter valid ODO, litres and price'); return; }
+          if (fuelRows.isNotEmpty && o <= (fuelRows.last['odometer'] as num).toDouble()) { setD(() => error = 'ODO must be higher than the last reading (${(fuelRows.last['odometer'] as num).toStringAsFixed(0)} km)'); return; }
           totalCost = l * p;
           Navigator.pop(dc, true);
         }, child: const Text('Save fuel')),
@@ -2153,7 +2191,7 @@ class _TrackerPageState extends State<TrackerPage> {
             primary: false,
             padding: const EdgeInsets.only(right: 5, bottom: 4),
             itemCount: data.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 9),
+            separatorBuilder: (_, _) => const SizedBox(height: 9),
             itemBuilder: (context, index) {
               final r = data[index];
               final isLatest = index == 0;
@@ -2174,9 +2212,7 @@ class _TrackerPageState extends State<TrackerPage> {
                   _statusChip(isLatest ? (expired ? 'OVERDUE' : soon ? 'DUE SOON' : days == 0 ? 'DUE TODAY' : 'UPCOMING') : 'PREVIOUS', isLatest ? color : Colors.blueGrey),
                   IconButton(tooltip: 'Delete record', visualDensity: VisualDensity.compact, onPressed: () async {
                     await DatabaseHelper.instance.deleteVehicleRecord(r['id'] as int);
-                    await vehicleNotifications.cancel(id: (r['id'] as int) * 10 + 30);
-                    await vehicleNotifications.cancel(id: (r['id'] as int) * 10 + 7);
-                    await vehicleNotifications.cancel(id: (r['id'] as int) * 10);
+                    await cancelVehicleReminders(r['id'] as int);
                     await load();
                   }, icon: const Icon(Icons.delete_outline, color: red)),
                 ]),
@@ -2197,6 +2233,14 @@ class _TrackerPageState extends State<TrackerPage> {
 
 }
 
+
+Widget _dialogError(String text) => Padding(
+  padding: const EdgeInsets.only(top: 10),
+  child: Align(
+    alignment: Alignment.centerLeft,
+    child: Text(text, style: const TextStyle(color: red, fontSize: 12, fontWeight: FontWeight.w600)),
+  ),
+);
 
 Widget detail(String label, String value) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 6),
@@ -2248,5 +2292,10 @@ BoxDecoration card() => BoxDecoration(
 );
 String fmt(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
-String cash(double v) => 'NPR रु. ${v.toStringAsFixed(2)}';
+String cash(double v) {
+  final negative = v < 0;
+  final parts = v.abs().toStringAsFixed(2).split('.');
+  final grouped = parts[0].replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
+  return '${negative ? '-' : ''}रु. $grouped.${parts[1]}';
+}
 

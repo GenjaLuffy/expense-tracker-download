@@ -137,6 +137,7 @@ class DatabaseHelper {
     final db = await database;
     return db.transaction((txn) async {
       await txn.update('vehicle_records', {'expense_transaction_id': null}, where: 'expense_transaction_id = ?', whereArgs: [id]);
+      await txn.update('fuel_records', {'expense_transaction_id': null}, where: 'expense_transaction_id = ?', whereArgs: [id]);
       return txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
     });
   }
