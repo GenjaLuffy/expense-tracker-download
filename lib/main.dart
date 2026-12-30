@@ -458,6 +458,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final remarks = TextEditingController();
     String category = 'Salary';
     DateTime date = DateTime.now();
+    String? error;
 
     final saved = await showModalBottomSheet<bool>(
       context: context,
@@ -521,6 +522,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   controller: remarks,
                   decoration: deco('Remarks (optional)', Icons.notes_rounded),
                 ),
+                if (error != null) _dialogError(error!),
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
@@ -528,11 +530,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     onPressed: () async {
                       final n = double.tryParse(amount.text.trim());
                       if (name.text.trim().isEmpty || n == null || n <= 0) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Enter a name and valid amount'),
-                          ),
-                        );
+                        setSheet(() => error = 'Enter a name and valid amount');
                         return;
                       }
                       await DatabaseHelper.instance.insertTransaction({
@@ -554,9 +552,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
     );
-    name.dispose();
-    amount.dispose();
-    remarks.dispose();
     if (saved == true) {
       await refresh();
       message('Income saved');
@@ -1424,7 +1419,6 @@ class _AddExpensePageState extends State<AddExpensePage> {
       });
       await loadItems();
     }
-    name.dispose();
   }
 
   Future<void> editItem(Map<String, dynamic> item) async {
@@ -1509,7 +1503,6 @@ class _AddExpensePageState extends State<AddExpensePage> {
       });
       await loadItems();
     }
-    name.dispose();
   }
 
   Future<void> deleteItem(Map<String, dynamic> item) async {
@@ -1642,9 +1635,6 @@ class _AddExpensePageState extends State<AddExpensePage> {
       }
       if (mounted) Navigator.pop(context, true);
     }
-    quantity.dispose();
-    amount.dispose();
-    description.dispose();
   }
 
   @override
@@ -1948,6 +1938,7 @@ class _ProfilePageState extends State<ProfilePage> {
       ('Model number', model),
       ('Purchased date', purchased),
     ];
+    final before = [for (final field in fields) field.$2.text];
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
@@ -1980,7 +1971,10 @@ class _ProfilePageState extends State<ProfilePage> {
         ],
       ),
     );
-    if (ok == true) await saveProfile();
+    if (ok == true) return saveProfile();
+    for (var i = 0; i < fields.length; i++) {
+      fields[i].$2.text = before[i];
+    }
   }
 
   @override
@@ -2217,7 +2211,6 @@ class _TrackerPageState extends State<TrackerPage> {
       await scheduleVehicleReminder(id: id, title: '${type == 'bluebook' ? 'Blue-book renewal' : 'Vehicle service'} reminder (${widget.username})', dueDate: dueDate);
       await load();
     }
-    amount.dispose(); note.dispose();
   }
 
   Future<void> addFuel() async {
@@ -2260,7 +2253,6 @@ class _TrackerPageState extends State<TrackerPage> {
       await DatabaseHelper.instance.insertFuelRecord({'odometer': double.parse(odo.text), 'litres': l, 'amount': l * p, 'record_date': date.toIso8601String(), 'remarks': '${note.text.trim()}${note.text.trim().isEmpty ? '' : ' • '}Rate: NPR ${p.toStringAsFixed(2)}/L'});
       await load();
     }
-    odo.dispose(); litres.dispose(); price.dispose(); note.dispose();
   }
 
   Future<void> deleteFuel(Map<String, dynamic> r) async {
@@ -2377,6 +2369,8 @@ class _TrackerPageState extends State<TrackerPage> {
                   ])),
                   _statusChip(isLatest ? (expired ? 'OVERDUE' : soon ? 'DUE SOON' : days == 0 ? 'DUE TODAY' : 'UPCOMING') : 'PREVIOUS', isLatest ? color : muted),
                   IconButton(tooltip: 'Delete record', visualDensity: VisualDensity.compact, onPressed: () async {
+                    final yes = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: const Text('Delete record?'), content: const Text('Its linked expense will also be deleted.'), actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete'))]));
+                    if (yes != true) return;
                     await DatabaseHelper.instance.deleteVehicleRecord(r['id'] as int);
                     await cancelVehicleReminders(r['id'] as int);
                     await load();

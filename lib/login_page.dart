@@ -126,8 +126,13 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
     body: SafeArea(
       child: Stack(
         children: [
-          if (!typing || pulling)
-            Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: CashRidersPainter(sway: sway, pull: pull)))),
+          // Hidden, never removed: removing it would rebuild the form and close the keyboard.
+          Positioned.fill(
+            child: Visibility(
+              visible: !typing || pulling,
+              child: IgnorePointer(child: CustomPaint(painter: CashRidersPainter(sway: sway, pull: pull))),
+            ),
+          ),
           Positioned.fill(
             top: typing ? 0 : riderSpace,
             bottom: typing ? 0 : riderSpace,
