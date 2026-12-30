@@ -1,17 +1,26 @@
 import 'dart:io';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'auth.dart';
+import 'biometrics.dart';
 import 'database/database_helper.dart';
+import 'login_page.dart';
+import 'ride/device.dart';
+import 'ride/place.dart';
+import 'ride/ride_page.dart';
+import 'ride/ride_recorder.dart';
+import 'settings/settings_page.dart';
+import 'splash.dart';
 
 final FlutterLocalNotificationsPlugin vehicleNotifications = FlutterLocalNotificationsPlugin();
 
@@ -66,12 +75,30 @@ Future<void> scheduleVehicleReminder({required int id, required String title, re
   }
 }
 
-const primary = Color(0xFF6257D9);
-const navy = Color(0xFF242044);
-const background = Color(0xFFF7F6FC);
-const surfaceTint = Color(0xFFECEAFF);
-const green = Color(0xFF16A779);
-const red = Color(0xFFE65C69);
+const primary = Color(0xFFFF6600);
+const navy = Color(0xFF161616);
+const muted = Color(0xFF777777);
+const background = Color(0xFFF4F4F4);
+const surfaceTint = Color(0xFFFFEBDD);
+const green = Color(0xFF0FA97A);
+const red = Color(0xFFEF5472);
+
+const brandGradient = [Color(0xFF0E0E0E), Color(0xFF262626), Color(0xFFC24E00)];
+const incomeGradient = [Color(0xFF0B7A63), Color(0xFF17BD89)];
+const expenseGradient = [Color(0xFFC2325C), Color(0xFFFF7A7A)];
+
+/// Icon and colour used wherever a category is shown.
+({IconData icon, Color color}) categoryStyle(String category) => switch (category.trim()) {
+  'Food' => (icon: Icons.restaurant_rounded, color: const Color(0xFFD99A00)),
+  'Clothes' => (icon: Icons.checkroom_rounded, color: const Color(0xFFD9519D)),
+  'Utils' => (icon: Icons.bolt_rounded, color: const Color(0xFF2D9CDB)),
+  'Vehicle' => (icon: Icons.two_wheeler_rounded, color: primary),
+  'Salary' => (icon: Icons.work_rounded, color: green),
+  'Business' => (icon: Icons.storefront_rounded, color: const Color(0xFF0E9F9A)),
+  'Freelance' => (icon: Icons.laptop_mac_rounded, color: const Color(0xFF3B7DDD)),
+  'Gift' => (icon: Icons.card_giftcard_rounded, color: const Color(0xFFE0608A)),
+  _ => (icon: Icons.category_rounded, color: const Color(0xFF8A88A6)),
+};
 
 /// Compresses a selected photo until it is no larger than 1 MB.
 Future<Uint8List> compressPhotoUnder1MB(String path) async {
@@ -158,13 +185,18 @@ class ExpenseTrackerApp extends StatelessWidget {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.white,
         indicatorColor: surfaceTint,
-        elevation: 8,
-        height: 68,
+        surfaceTintColor: Colors.transparent,
+        elevation: 12,
+        shadowColor: const Color(0x33000000),
+        height: 70,
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+          color: states.contains(WidgetState.selected) ? primary : muted,
+        )),
         labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
           fontSize: 11,
           fontWeight: states.contains(WidgetState.selected)
               ? FontWeight.w800 : FontWeight.w500,
-          color: states.contains(WidgetState.selected) ? primary : Colors.grey.shade600,
+          color: states.contains(WidgetState.selected) ? primary : muted,
         )),
       ),
       cardTheme: CardThemeData(
@@ -175,10 +207,10 @@ class ExpenseTrackerApp extends StatelessWidget {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFFF8F7FD),
+        fillColor: const Color(0xFFF8F8F8),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFEAE8F4))),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFE6E6E6))),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: primary, width: 1.5)),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -193,13 +225,13 @@ class ExpenseTrackerApp extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           foregroundColor: primary, minimumSize: const Size(44, 44),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          side: const BorderSide(color: Color(0xFFDCD8F7)),
+          side: const BorderSide(color: Color(0xFFFFC9A3)),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: const Color(0xFFF1F0FA), selectedColor: surfaceTint,
+        backgroundColor: const Color(0xFFEEEEEE), selectedColor: surfaceTint,
         side: BorderSide.none, labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: navy),
         secondaryLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: primary),
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
@@ -208,27 +240,109 @@ class ExpenseTrackerApp extends StatelessWidget {
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: primary,
         foregroundColor: Colors.white,
-        elevation: 3,
+        elevation: 4,
         shape: StadiumBorder(),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: navy,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       iconTheme: const IconThemeData(color: navy, size: 22),
     ),
-    home: const DashboardScreen(),
+    home: const AuthGate(),
   );
 }
 
+/// Shows the login page until someone is signed in.
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key});
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  Account? account;
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    restore();
+  }
+
+  Future<void> restore() async {
+    final animation = Future<void>.delayed(splashDuration);
+    Account? saved;
+    try {
+      saved = await Auth.restore();
+    } catch (_) {}
+    await animation;
+    if (mounted) setState(() { account = saved; loading = false; });
+  }
+
+  Future<void> logout() async {
+    await RideRecorder.instance.stop();
+    await Auth.logout();
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    ScaffoldMessenger.of(context).clearSnackBars();
+    setState(() => account = null);
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: const Duration(milliseconds: 550),
+    switchInCurve: Curves.easeOutCubic,
+    switchOutCurve: Curves.easeInCubic,
+    transitionBuilder: (child, animation) => FadeTransition(
+      opacity: animation,
+      child: SlideTransition(
+        position: Tween(begin: const Offset(0, .05), end: Offset.zero).animate(animation),
+        child: child,
+      ),
+    ),
+    child: page(),
+  );
+
+  Widget page() {
+    if (loading) return const SplashScreen();
+    final current = account;
+    if (current == null) {
+      return LoginPage(key: const ValueKey('login'), onLoggedIn: (value) => setState(() => account = value));
+    }
+    return DashboardScreen(key: ValueKey(current.id), account: current, onLogout: logout);
+  }
+}
+
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, required this.account, required this.onLogout});
+  final Account account;
+  final Future<void> Function() onLogout;
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
   int tab = 0;
+  int moneyView = 0; // 0 expenses, 1 income, 2 history
+  final rideKey = GlobalKey<RidePageState>();
   final trackerKey = GlobalKey<_TrackerPageState>();
   bool loading = true;
   List<Expense> transactions = [];
   String displayUsername = 'User';
+  Uint8List? homePhoto;
   String historyType = 'All';
   String historyCategory = 'All';
 
@@ -237,21 +351,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     refresh();
     loadUsername();
+    resumed = AppLifecycleListener(onResume: receiveSharedPlace);
+    receiveSharedPlace();
+  }
+
+  late final AppLifecycleListener resumed;
+
+  @override
+  void dispose() {
+    resumed.dispose();
+    super.dispose();
+  }
+
+  /// Saves a place shared from Google Maps and shows it on the Ride screen.
+  Future<void> receiveSharedPlace() async {
+    final text = await Device.takeSharedText();
+    if (text == null || !mounted) return;
+    final place = parseSharedPlace(text);
+    if (place == null) return message('That did not contain a map location.');
+    await DatabaseHelper.instance.savePlace(place.name, place.link);
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    openRide();
   }
 
   Future<void> loadUsername() async {
+    var name = widget.account.username;
+    Uint8List? photo;
     try {
-      final dir = await getApplicationDocumentsDirectory();
-      final file = File('${dir.path}/profile_info.json');
-      if (await file.exists()) {
-        final data =
-        jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final row = await DatabaseHelper.instance.getProfileData();
+      if (row != null) {
+        photo = row['image_data'] as Uint8List?;
+        final data = jsonDecode(row['data'] as String) as Map<String, dynamic>;
         final saved = (data['username'] as String? ?? '').trim();
-        if (saved.isNotEmpty && mounted) {
-          setState(() => displayUsername = saved);
-        }
+        if (saved.isNotEmpty) name = saved;
       }
     } catch (_) {}
+    if (mounted) setState(() { displayUsername = name; homePhoto = photo; });
   }
 
   Future<void> refresh() async {
@@ -418,20 +554,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       backgroundColor: Colors.white,
       builder: (sheet) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Row(
             children: [
-              ListTile(
-                leading: const CircleAvatar(backgroundColor: Color(0xFFE5F6EF), child: Icon(Icons.savings_outlined, color: green)),
-                title: const Text('Add income', style: TextStyle(fontWeight: FontWeight.w700)),
-                onTap: () => Navigator.pop(sheet, 'income'),
-              ),
-              ListTile(
-                leading: const CircleAvatar(backgroundColor: Color(0xFFFFECEE), child: Icon(Icons.receipt_long_outlined, color: red)),
-                title: const Text('Add expense', style: TextStyle(fontWeight: FontWeight.w700)),
-                onTap: () => Navigator.pop(sheet, 'expense'),
-              ),
+              Expanded(child: actionCard('Add income', Icons.south_west_rounded, incomeGradient, () => Navigator.pop(sheet, 'income'))),
+              const SizedBox(width: 12),
+              Expanded(child: actionCard('Add expense', Icons.north_east_rounded, expenseGradient, () => Navigator.pop(sheet, 'expense'))),
             ],
           ),
         ),
@@ -525,233 +653,284 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final pages = [
       home(),
-      listPage(true),
-      listPage(false),
-      TrackerPage(key: trackerKey),
-      history(),
-      const ProfilePage(),
+      money(),
+      RidePage(key: rideKey),
+      TrackerPage(key: trackerKey, username: widget.account.username),
+      SettingsPage(
+        name: displayUsername,
+        onProfile: openProfile,
+        onLinksChanged: () => rideKey.currentState?.load(),
+        onLogout: confirmLogout,
+      ),
     ];
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 64,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      appBar: tab == 0
+          ? null
+          : AppBar(
+              toolbarHeight: 60,
+              title: Text(const ['Home', 'Money', 'Ride', 'Vehicle', 'Settings'][tab]),
+            ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : SafeArea(bottom: false, child: IndexedStack(index: tab, children: pages)),
+      floatingActionButton: tab < 2
+          ? FloatingActionButton.extended(
+              onPressed: tab == 1 && moneyView == 0
+                  ? addExpense
+                  : tab == 1 && moneyView == 1
+                  ? addIncome
+                  : chooseTransactionType,
+              icon: const Icon(Icons.add_rounded),
+              label: Text(
+                tab == 1 && moneyView == 0
+                    ? 'Add expense'
+                    : tab == 1 && moneyView == 1
+                    ? 'Add income'
+                    : 'Add',
+              ),
+            )
+          : null,
+      bottomNavigationBar: NavigationBar(
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        selectedIndex: tab,
+        onDestinationSelected: showTab,
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet_rounded), label: 'Money'),
+          NavigationDestination(icon: Icon(Icons.route_outlined), selectedIcon: Icon(Icons.route_rounded), label: 'Ride'),
+          NavigationDestination(icon: Icon(Icons.two_wheeler_rounded), label: 'Vehicle'),
+          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings_rounded), label: 'Settings'),
+        ],
+      ),
+    );
+  }
+
+  void showTab(int value) {
+    setState(() => tab = value);
+    if (value < 2) refresh();
+    if (value == 0 || value == 4) loadUsername();
+    if (value == 2) rideKey.currentState?.load();
+    if (value == 3) trackerKey.currentState?.load();
+  }
+
+  void showHistory() {
+    setState(() => moneyView = 2);
+    showTab(1);
+  }
+
+  void openRide() => showTab(2);
+
+  Future<void> openProfile() async {
+    await Navigator.push(context, MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: const Text('Profile')),
+        body: ProfilePage(account: widget.account, onLogout: widget.onLogout),
+      ),
+    ));
+    await loadUsername();
+  }
+
+  Future<void> confirmLogout() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text('Your records stay saved on this phone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Log out')),
+        ],
+      ),
+    );
+    if (yes == true) await widget.onLogout();
+  }
+
+  Widget money() => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
+        child: SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<int>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 0, label: Text('Expenses')),
+              ButtonSegment(value: 1, label: Text('Income')),
+              ButtonSegment(value: 2, label: Text('History')),
+            ],
+            selected: {moneyView},
+            onSelectionChanged: (value) => setState(() => moneyView = value.first),
+          ),
+        ),
+      ),
+      Expanded(child: IndexedStack(index: moneyView, children: [listPage(false), listPage(true), history()])),
+    ],
+  );
+
+  Widget home() {
+    final hour = DateTime.now().hour;
+    final greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+    final name = displayUsername.isEmpty ? 'User' : displayUsername;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 104),
+      children: [
+        Row(
           children: [
-            Text(
-              tab == 0
-                  ? 'Expense Tracker'
-                  : [
-                'Home',
-                'Income',
-                'Expenses',
-                'Vehicle tracker',
-                'History',
-                'Profile',
-              ][tab],
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: navy,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(greeting, style: const TextStyle(color: muted, fontSize: 13)),
+                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: navy)),
+                ],
+              ),
+            ),
+            Tooltip(
+              message: 'Profile',
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: openProfile,
+                child: CircleAvatar(
+                  radius: 24,
+                  backgroundColor: surfaceTint,
+                  backgroundImage: homePhoto == null ? null : MemoryImage(homePhoto!),
+                  child: homePhoto == null ? const Icon(Icons.person_rounded, color: primary) : null,
+                ),
               ),
             ),
           ],
         ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: IconButton.filledTonal(
-              tooltip: 'Profile',
-              onPressed: () => setState(() => tab = 5),
-              style: IconButton.styleFrom(
-                backgroundColor: surfaceTint, foregroundColor: primary,
-                fixedSize: const Size(42, 42),
+        const SizedBox(height: 18),
+        HeroCard(
+          colors: brandGradient,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Total balance', style: TextStyle(color: Colors.white70)),
+              const SizedBox(height: 6),
+              bigAmount(balance, 36),
+              const SizedBox(height: 4),
+              Text('This month: ${cash(monthlyIncome - monthlySpending)}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(child: summary('Income', monthlyIncome, Icons.south_west_rounded)),
+                  const SizedBox(width: 10),
+                  Expanded(child: summary('Expenses', monthlySpending, Icons.north_east_rounded)),
+                ],
               ),
-              icon: const Icon(Icons.person_rounded, size: 21),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            quickAction('Income', Icons.savings_rounded, green, addIncome),
+            quickAction('Expense', Icons.shopping_bag_rounded, red, addExpense),
+            quickAction('Vehicle', Icons.two_wheeler_rounded, primary, () {
+              showTab(3);
+            }),
+            quickAction('Ride', Icons.route_rounded, const Color(0xFF2D9CDB), openRide),
+            quickAction('History', Icons.history_rounded, const Color(0xFFF28C28), showHistory),
+          ],
+        ),
+        sectionTitle('Spending this month'),
+        spendingDonut(),
+        sectionTitle('Income vs expenses'),
+        monthlyFinanceChart(),
+        sectionTitle('Recent transactions', action: transactions.length > 5
+            ? TextButton(onPressed: showHistory, child: const Text('View all'))
+            : null),
+        if (transactions.isEmpty)
+          emptyState(Icons.receipt_long_rounded, 'No transactions yet')
+        else
+          ...transactions.take(5).map(tile),
+      ],
+    );
+  }
+
+  Widget spendingDonut() {
+    final now = DateTime.now();
+    final totals = <String, double>{};
+    for (final e in transactions) {
+      if (e.isIncome || e.date.year != now.year || e.date.month != now.month) continue;
+      final key = e.category.trim().isEmpty ? 'Others' : e.category.trim();
+      totals.update(key, (v) => v + e.amount, ifAbsent: () => e.amount);
+    }
+    if (totals.isEmpty) return emptyState(Icons.donut_large_rounded, 'No expenses this month');
+    final entries = totals.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final total = entries.fold<double>(0, (s, e) => s + e.value);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: card(),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 116,
+            height: 116,
+            child: CustomPaint(
+              painter: _DonutPainter([for (final e in entries) (e.value / total, categoryStyle(e.key).color)]),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('${entries.length}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: navy)),
+                    Text(entries.length == 1 ? 'category' : 'categories', style: const TextStyle(fontSize: 10, color: muted)),
+                  ],
+                ),
+              ),
             ),
           ),
-        ],
-      ),
-      body: loading
-          ? const Center(child: CircularProgressIndicator())
-          : IndexedStack(index: tab, children: pages),
-      floatingActionButton: tab < 3
-          ? FloatingActionButton.extended(
-        onPressed: tab == 1
-            ? addIncome
-            : tab == 2
-            ? addExpense
-            : chooseTransactionType,
-        backgroundColor: primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: Text(
-          tab == 1
-              ? 'Add income'
-              : tab == 2
-              ? 'Add expense'
-              : 'Add',
-        ),
-      )
-          : null,
-      bottomNavigationBar: NavigationBar(
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        selectedIndex: tab == 5 ? 0 : tab,
-        onDestinationSelected: (v) {
-          setState(() => tab = v);
-          if (v == 0 || v == 2 || v == 4) refresh();
-          if (v == 3) trackerKey.currentState?.load();
-          if (v == 0) loadUsername();
-        },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Home'),
-          NavigationDestination(
-            icon: Icon(Icons.savings_outlined),
-            label: 'Income',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            label: 'Expenses',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.two_wheeler_rounded),
-            label: 'Tracker',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.history_rounded),
-            label: 'History',
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(
+              children: [
+                for (final e in entries)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Container(width: 9, height: 9, decoration: BoxDecoration(color: categoryStyle(e.key).color, shape: BoxShape.circle)),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(e.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                        Text('${(e.value / total * 100).round()}%', style: const TextStyle(fontSize: 12, color: muted)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget home() => ListView(
-    padding: const EdgeInsets.fromLTRB(18, 16, 18, 104),
-    children: [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF766CF0), Color(0xFF4E46B8)],
-              ),
-              borderRadius: BorderRadius.circular(17),
-              boxShadow: [
-                BoxShadow(
-                  color: primary.withValues(alpha: .22),
-                  blurRadius: 14,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(17),
-              child: Image.asset(
-                'assets/app_icon.png',
-                width: 54,
-                height: 54,
-                fit: BoxFit.cover,
-              ),
-            ),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Text(
-              'Welcome back, ${displayUsername.isEmpty ? 'User' : displayUsername}!',
-              style: const TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-                color: navy,
-              ),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 20),
-      Container(
-        padding: const EdgeInsets.all(22),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF25284E), Color(0xFF625BCE)],
-          ),
-          borderRadius: BorderRadius.circular(24),
-        ),
+  Widget quickAction(String label, IconData icon, Color color, VoidCallback onTap) => Expanded(
+    child: InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Total balance',
-              style: TextStyle(color: Colors.white70),
-            ),
-            const SizedBox(height: 8),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                cash(balance),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 30,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+            iconBadge(icon, color, size: 52),
             const SizedBox(height: 6),
-            Text(
-              'This month: ${cash(monthlyIncome - monthlySpending)}',
-              style: const TextStyle(color: Colors.white70, fontSize: 12),
-            ),
+            Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: navy)),
           ],
         ),
       ),
-      const SizedBox(height: 18),
-      Row(
-        children: [
-          Expanded(child: summary('Monthly income', monthlyIncome, green)),
-          const SizedBox(width: 10),
-          Expanded(child: summary('Monthly expenses', monthlySpending, red)),
-        ],
-      ),
-      const SizedBox(height: 22),
-      const Text(
-        'Monthly income & expenses',
-        style: TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-          color: navy,
-        ),
-      ),
-      const SizedBox(height: 10),
-      monthlyFinanceChart(),
-      const SizedBox(height: 22),
-      Row(
-        children: [
-          const Expanded(
-            child: Text(
-              'Recent transactions',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: navy),
-            ),
-          ),
-          if (transactions.length > 5)
-            TextButton(
-              onPressed: () => setState(() => tab = 4),
-              child: const Text('View all'),
-            ),
-        ],
-      ),
-      const SizedBox(height: 6),
-      if (transactions.isEmpty)
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 28),
-          decoration: card(),
-          child: const Center(child: Text('No transactions yet', style: TextStyle(color: Colors.black54))),
-        )
-      else
-        ...transactions.take(5).map(tile),
-    ],
+    ),
+  );
+
+  Widget sectionTitle(String title, {Widget? action}) => Padding(
+    padding: const EdgeInsets.only(top: 22, bottom: 10),
+    child: Row(
+      children: [
+        Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: navy))),
+        ?action,
+      ],
+    ),
   );
 
 
@@ -792,7 +971,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(width: 18),
               _chartLegend(red, 'Expenses'),
               const Spacer(),
-              Text('Last 6 months', style: TextStyle(color: Colors.grey.shade600, fontSize: 11)),
+              const Text('Last 6 months', style: TextStyle(color: muted, fontSize: 11)),
             ],
           ),
           const SizedBox(height: 20),
@@ -816,9 +995,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Flexible(child: Container(width: 13, height: incomeHeight, decoration: BoxDecoration(color: green, borderRadius: const BorderRadius.vertical(top: Radius.circular(4))))),
+                              Flexible(child: Container(width: 13, height: incomeHeight, decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: incomeGradient), borderRadius: BorderRadius.circular(7)))),
                               const SizedBox(width: 4),
-                              Flexible(child: Container(width: 13, height: expenseHeight, decoration: BoxDecoration(color: red, borderRadius: const BorderRadius.vertical(top: Radius.circular(4))))),
+                              Flexible(child: Container(width: 13, height: expenseHeight, decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: expenseGradient), borderRadius: BorderRadius.circular(7)))),
                             ],
                           ),
                         ),
@@ -850,20 +1029,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ],
   );
 
-  Widget summary(String title, double amount, Color color) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: card(),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget summary(String title, double amount, IconData icon) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(18)),
+    child: Row(
       children: [
-        Text(title, style: const TextStyle(color: Colors.grey)),
-        const SizedBox(height: 6),
-        Text(
-          cash(amount),
-          style: TextStyle(
-            color: color,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
+        Icon(icon, size: 18, color: Colors.white),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(cash(amount), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
+              ),
+            ],
           ),
         ),
       ],
@@ -876,31 +1058,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 104),
       children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: isIncome ? const Color(0xFFE5F6EF) : const Color(0xFFFFECEE),
-            borderRadius: BorderRadius.circular(20),
-          ),
+        HeroCard(
+          colors: isIncome ? incomeGradient : expenseGradient,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(isIncome ? 'Total income' : 'Total expenses'),
-              const SizedBox(height: 8),
-              Text(
-                cash(total),
-                style: TextStyle(
-                  fontSize: 27,
-                  fontWeight: FontWeight.bold,
-                  color: isIncome ? green : red,
-                ),
-              ),
-              Text('${items.length} transactions'),
+              Text(isIncome ? 'Total income' : 'Total expenses', style: const TextStyle(color: Colors.white70)),
+              const SizedBox(height: 6),
+              bigAmount(total, 32),
+              Text('${items.length} transactions', style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ],
           ),
         ),
         const SizedBox(height: 18),
-        if (items.isEmpty) const Text('No records yet') else ...items.map(tile),
+        if (items.isEmpty) emptyState(Icons.inbox_rounded, 'No records yet') else ...items.map(tile),
       ],
     );
   }
@@ -936,14 +1107,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 104),
       children: [
-        const Text(
-          'Transaction history',
-          style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: navy),
-        ),
-        const SizedBox(height: 5),
-        const Text('Browse your expenses by category or transaction type.',
-            style: TextStyle(color: Colors.black54)),
-        const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -1014,10 +1177,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
         const SizedBox(height: 8),
         if (filtered.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 28),
-            child: Center(child: Text('No transactions match these filters.')),
-          )
+          emptyState(Icons.filter_alt_off_rounded, 'No transactions match these filters.')
         else ...filtered.map(tile),
       ],
     );
@@ -1049,8 +1209,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: LinearProgressIndicator(
                 value: maxValue == 0 ? 0 : entry.value / maxValue,
                 minHeight: 7,
-                backgroundColor: const Color(0xFFF0EFF8),
-                color: primary,
+                backgroundColor: const Color(0xFFEEEEEE),
+                color: categoryStyle(entry.key).color,
               ),
             ),
           ]),
@@ -1060,56 +1220,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget tile(Expense e) {
-    final color = e.isIncome ? green : red;
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 9),
-      child: ListTile(
-        onTap: () => details(e),
-        leading: CircleAvatar(
-          backgroundColor: color.withValues(alpha: .12),
-          child: Icon(
-            e.isIncome ? Icons.savings_outlined : Icons.receipt_long_outlined,
-            color: color,
+    final category = e.category.trim().isEmpty ? 'Others' : e.category.trim();
+    final style = categoryStyle(category);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: DecoratedBox(
+        decoration: card(),
+        child: Material(
+          type: MaterialType.transparency,
+          child: ListTile(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            onTap: () => details(e),
+            leading: iconBadge(style.icon, style.color),
+            title: Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: navy)),
+            subtitle: Text('$category • ${fmt(e.date)}', style: const TextStyle(color: muted, fontSize: 12)),
+            trailing: Text(
+              '${e.isIncome ? '+' : '-'}${cash(e.amount)}',
+              style: TextStyle(color: e.isIncome ? green : red, fontWeight: FontWeight.w800, fontSize: 13),
+            ),
           ),
-        ),
-        title: Text(
-          e.title,
-          style: const TextStyle(fontWeight: FontWeight.w600, color: navy),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!e.isIncome)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: primary.withValues(alpha: .10),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    e.category.trim().isEmpty ? 'Others' : e.category,
-                    style: const TextStyle(
-                      color: primary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                )
-              else
-                const Text('Income', style: TextStyle(color: green, fontSize: 11, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              Text(fmt(e.date), style: const TextStyle(color: Colors.black54, fontSize: 12)),
-            ],
-          ),
-        ),
-        trailing: Text(
-          '${e.isIncome ? '+' : '-'}${cash(e.amount)}',
-          style: TextStyle(color: color, fontWeight: FontWeight.bold),
         ),
       ),
     );
@@ -1142,16 +1272,12 @@ class _AddExpensePageState extends State<AddExpensePage> {
   Future<void> seedDefaultCatalogueItems() async {
     final db = await DatabaseHelper.instance.database;
     await db.transaction((txn) async {
-      await txn.execute("""
-        CREATE TABLE IF NOT EXISTS catalogue_seed_state (
-          seed_key TEXT PRIMARY KEY
-        )
-      """);
-
+      final userId = DatabaseHelper.instance.userId!;
+      final seedKey = 'starter_foods_v1:$userId';
       final seeded = await txn.query(
         'catalogue_seed_state',
         where: 'seed_key = ?',
-        whereArgs: ['starter_foods_v1'],
+        whereArgs: [seedKey],
         limit: 1,
       );
       if (seeded.isNotEmpty) return;
@@ -1164,7 +1290,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
         'Milk Tea',
       ];
 
-      final existingRows = await txn.query('catalogue_items', columns: ['name']);
+      final existingRows = await txn.query('catalogue_items', columns: ['name'], where: 'user_id = ?', whereArgs: [userId]);
       final existingNames = existingRows
           .map((row) => (row['name'] as String).trim().toLowerCase())
           .toSet();
@@ -1176,12 +1302,13 @@ class _AddExpensePageState extends State<AddExpensePage> {
             'category': 'Food',
             'image_path': null,
             'image_data': null,
+            'user_id': userId,
           });
         }
       }
 
       await txn.insert('catalogue_seed_state', {
-        'seed_key': 'starter_foods_v1',
+        'seed_key': seedKey,
       });
     });
   }
@@ -1480,6 +1607,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
           'isIncome': 0,
           'date': now.toIso8601String(),
           'remarks': description.text.trim(),
+          'user_id': DatabaseHelper.instance.userId!,
         });
         await txn.insert('expense_items', {
           'transaction_id': transactionId,
@@ -1589,7 +1717,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: const BorderSide(
-                    color: Color(0xFFE7E8F0),
+                    color: Color(0xFFE6E6E6),
                   ),
                 ),
                 focusedBorder: OutlineInputBorder(
@@ -1619,17 +1747,14 @@ class _AddExpensePageState extends State<AddExpensePage> {
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
                     onTap: () => useItem(item),
-                    leading: CircleAvatar(
-                      backgroundColor: background,
-                      foregroundImage: bytes != null
-                          ? MemoryImage(bytes)
-                          : null,
-                      child: bytes == null
-                          ? const Icon(Icons.shopping_bag_rounded)
-                          : null,
-                    ),
+                    leading: bytes == null
+                        ? iconBadge(categoryStyle(item['category'] as String? ?? 'Others').icon, categoryStyle(item['category'] as String? ?? 'Others').color)
+                        : ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.memory(bytes, width: 44, height: 44, fit: BoxFit.cover),
+                          ),
                     title: Text(
-                      '${index + 1}.  ${item['name']}',
+                      '${item['name']}',
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
                       ),
@@ -1665,7 +1790,9 @@ class _AddExpensePageState extends State<AddExpensePage> {
 }
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key});
+  const ProfilePage({super.key, required this.account, required this.onLogout});
+  final Account account;
+  final Future<void> Function() onLogout;
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
@@ -1681,56 +1808,70 @@ class _ProfilePageState extends State<ProfilePage> {
   bool loaded = false;
   Uint8List? profilePhotoData;
   final profilePicker = ImagePicker();
+  bool canUseBiometrics = false;
+  bool biometricOn = false;
 
-  Future<File> get profileFile async {
-    final dir = await getApplicationDocumentsDirectory();
-    return File('${dir.path}/profile_info.json');
+  Future<void> loadBiometricSetting() async {
+    try {
+      final available = await Biometrics.instance.available();
+      final enabled = await DatabaseHelper.instance.usesBiometric(widget.account.id);
+      if (mounted) setState(() { canUseBiometrics = available; biometricOn = enabled; });
+    } catch (_) {}
+  }
+
+  Future<void> toggleBiometric(bool value) async {
+    try {
+      final enabled = await Auth.setBiometric(widget.account, value);
+      if (mounted) setState(() => biometricOn = value ? enabled : false);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   @override
   void initState() {
     super.initState();
     loadProfile();
+    loadBiometricSetting();
   }
 
   Future<void> loadProfile() async {
     try {
-      final file = await profileFile;
-      if (await file.exists()) {
-        final data =
-        jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-        first.text = data['first'] ?? first.text;
-        last.text = data['last'] ?? last.text;
-        username.text = data['username'] ?? username.text;
-        phone.text = data['phone'] ?? phone.text;
-        bike.text = data['bike'] ?? bike.text;
-        model.text = data['model'] ?? model.text;
-        purchased.text = data['purchased'] ?? purchased.text;
-      }
-    } catch (_) {}
-    try {
       final saved = await DatabaseHelper.instance.getProfileData();
-      if (saved != null && saved['image_data'] != null) {
-        profilePhotoData = saved['image_data'] as Uint8List;
-      } else {
-        // Import a photo saved by an older app version into SQLite once.
-        final legacyFile = await profileFile;
-        if (await legacyFile.exists()) {
-          final old = jsonDecode(
-            await legacyFile.readAsString(),
-          ) as Map<String, dynamic>;
-          final oldPath = old['profilePhotoPath'] as String?;
-          if (oldPath != null && await File(oldPath).exists()) {
-            profilePhotoData = await compressPhotoUnder1MB(oldPath);
-            await DatabaseHelper.instance.saveProfileData(
-              jsonEncode(old),
-              imageData: profilePhotoData,
-            );
-          }
+      if (saved != null) {
+        final data = jsonDecode(saved['data'] as String) as Map<String, dynamic>;
+        first.text = data['first'] ?? '';
+        last.text = data['last'] ?? '';
+        username.text = data['username'] ?? '';
+        phone.text = data['phone'] ?? '';
+        bike.text = data['bike'] ?? '';
+        model.text = data['model'] ?? '';
+        purchased.text = data['purchased'] ?? '';
+        profilePhotoData = saved['image_data'] as Uint8List?;
+        // Import a photo saved as a file by an older app version, once.
+        final oldPath = data['profilePhotoPath'] as String?;
+        if (profilePhotoData == null && oldPath != null && await File(oldPath).exists()) {
+          profilePhotoData = await compressPhotoUnder1MB(oldPath);
+          await DatabaseHelper.instance.saveProfileData(saved['data'] as String, imageData: profilePhotoData);
         }
       }
     } catch (_) {}
     if (mounted) setState(() => loaded = true);
+  }
+
+  Future<void> confirmLogout() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text('Your records stay saved on this phone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Log out')),
+        ],
+      ),
+    );
+    if (yes == true) await widget.onLogout();
   }
 
   Future<void> saveProfile() async {
@@ -1743,8 +1884,6 @@ class _ProfilePageState extends State<ProfilePage> {
       'model': model.text.trim(),
       'purchased': purchased.text.trim(),
     };
-    final file = await profileFile;
-    await file.writeAsString(jsonEncode(data));
     await DatabaseHelper.instance.saveProfileData(
       jsonEncode(data),
       imageData: profilePhotoData,
@@ -1786,7 +1925,7 @@ class _ProfilePageState extends State<ProfilePage> {
         ? <(String, TextEditingController)>[
       ('First name', first),
       ('Last name', last),
-      ('Username', username),
+      ('Display name', username),
       ('Contact number', phone),
     ]
         : <(String, TextEditingController)>[
@@ -1847,14 +1986,8 @@ class _ProfilePageState extends State<ProfilePage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 104),
       children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF25284E), Color(0xFF625BCE)],
-            ),
-            borderRadius: BorderRadius.circular(20),
-          ),
+        HeroCard(
+          colors: brandGradient,
           child: Row(
             children: [
               GestureDetector(
@@ -1867,7 +2000,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                   child: CircleAvatar(
                     radius: 34,
-                    backgroundColor: const Color(0xFFEDEBFF),
+                    backgroundColor: const Color(0xFFFFEBDD),
                     backgroundImage: profilePhotoData != null
                         ? MemoryImage(profilePhotoData!)
                         : null,
@@ -1923,7 +2056,7 @@ class _ProfilePageState extends State<ProfilePage> {
           children: [
             _profileLine('First name', first.text),
             _profileLine('Last name', last.text),
-            _profileLine('Username', username.text),
+            _profileLine('Display name', username.text),
             _profileLine(
               'Contact No.',
               phone.text.isEmpty ? 'Not added' : phone.text,
@@ -1943,6 +2076,24 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             _profileLine('Purchased date', purchased.text),
           ],
+        ),
+        if (canUseBiometrics) ...[
+          const SizedBox(height: 14),
+          Card(
+            child: SwitchListTile(
+              secondary: const Icon(Icons.fingerprint_rounded, color: primary),
+              title: const Text('Fingerprint or face login'),
+              subtitle: const Text('Anyone whose finger or face unlocks this phone can open this account.', style: TextStyle(fontSize: 11, color: muted)),
+              value: biometricOn,
+              onChanged: toggleBiometric,
+            ),
+          ),
+        ],
+        const SizedBox(height: 20),
+        OutlinedButton.icon(
+          onPressed: confirmLogout,
+          icon: const Icon(Icons.logout_rounded),
+          label: Text('Log out (${widget.account.username})'),
         ),
       ],
     );
@@ -2008,7 +2159,8 @@ class _ProfilePageState extends State<ProfilePage> {
 }
 
 class TrackerPage extends StatefulWidget {
-  const TrackerPage({super.key});
+  const TrackerPage({super.key, required this.username});
+  final String username;
   @override
   State<TrackerPage> createState() => _TrackerPageState();
 }
@@ -2047,7 +2199,7 @@ class _TrackerPageState extends State<TrackerPage> {
     )));
     if (ok == true) {
       final id = await DatabaseHelper.instance.insertVehicleRecord({'record_type': type, 'record_date': recordDate.toIso8601String(), 'due_date': dueDate.toIso8601String(), 'amount': double.parse(amount.text.trim()), 'remarks': note.text.trim(), 'image_path': null});
-      await scheduleVehicleReminder(id: id, title: type == 'bluebook' ? 'Blue-book renewal reminder' : 'Vehicle service reminder', dueDate: dueDate);
+      await scheduleVehicleReminder(id: id, title: '${type == 'bluebook' ? 'Blue-book renewal' : 'Vehicle service'} reminder (${widget.username})', dueDate: dueDate);
       await load();
     }
     amount.dispose(); note.dispose();
@@ -2111,8 +2263,7 @@ class _TrackerPageState extends State<TrackerPage> {
     if (distanceRecords.length >= 2) { final previous = distanceRecords[distanceRecords.length-2]; final current = distanceRecords.last; distance = (current['odometer'] as num).toDouble() - (previous['odometer'] as num).toDouble(); final l = (current['litres'] as num).toDouble(); if (distance > 0 && l > 0) latestKmL = distance/l; }
     final latestOdo = distanceRecords.isEmpty ? null : (distanceRecords.last['odometer'] as num).toDouble();
     return ListView(padding: const EdgeInsets.fromLTRB(18, 16, 18, 104), children: [
-      const Text('Vehicle tracker', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: navy)),
-      const SizedBox(height: 6), const Text('Mileage, fuel expenses, renewal dates and service history.'),
+      const Text('Mileage, fuel expenses, renewal dates and service history.', style: TextStyle(color: muted)),
       const SizedBox(height: 16),
       Container(padding: const EdgeInsets.all(16), decoration: card(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [const Icon(Icons.speed, color: primary), const SizedBox(width: 8), const Expanded(child: Text('Mileage tracker', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))), IconButton(onPressed: addFuel, icon: const Icon(Icons.add_circle_outline))]),
@@ -2154,7 +2305,7 @@ class _TrackerPageState extends State<TrackerPage> {
     final recorded = latest == null ? null : DateTime.tryParse(latest['record_date'] as String? ?? '');
     final total = due == null || recorded == null ? 1 : DateTime(due.year,due.month,due.day).difference(DateTime(recorded.year,recorded.month,recorded.day)).inDays.abs().clamp(1,100000);
     final progress = days == null ? 0.0 : (1 - days / total).clamp(0.0,1.0);
-    return Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.grey.shade200)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Container(padding: const EdgeInsets.all(15), decoration: card(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [Container(width: 38,height: 38,decoration: BoxDecoration(color: primary.withValues(alpha:.10),borderRadius: BorderRadius.circular(11)),child: Icon(icon,color:primary)), const SizedBox(width:10), Expanded(child: Text(title,style: const TextStyle(fontWeight:FontWeight.w700,fontSize:14))), if (due != null) _statusChip(expired ? 'OVERDUE' : soon ? 'DUE SOON' : 'UPCOMING',color)]),
       const SizedBox(height:12), Text(status,style:TextStyle(fontSize:17,fontWeight:FontWeight.w800,color:latest == null ? Colors.grey : color)), const SizedBox(height:4),
       Text(due == null ? 'Add a record to track the due date' : 'Next due: ${fmt(due)}',style:TextStyle(fontSize:12,color:Colors.grey.shade600)),
@@ -2166,7 +2317,7 @@ class _TrackerPageState extends State<TrackerPage> {
   Widget _recordSection(String title, String type, List<Map<String,dynamic>> data, IconData icon) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.grey.shade200)),
+      decoration: card(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Container(width: 38, height: 38, decoration: BoxDecoration(color: primary.withValues(alpha: .10), borderRadius: BorderRadius.circular(11)), child: Icon(icon, color: primary)),
@@ -2179,7 +2330,7 @@ class _TrackerPageState extends State<TrackerPage> {
         ]),
         const SizedBox(height: 10),
         if (data.isEmpty)
-          Container(width: double.infinity, padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFFF7F8FC), borderRadius: BorderRadius.circular(12)), child: Column(children: [
+          Container(width: double.infinity, padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFFF7F7F7), borderRadius: BorderRadius.circular(12)), child: Column(children: [
             Icon(Icons.event_note_outlined, size: 28, color: Colors.grey.shade500),
             const SizedBox(height: 7),
             Text('No ${type == 'bluebook' ? 'renewal' : 'service'} records yet', style: TextStyle(color: Colors.grey.shade700, fontWeight: FontWeight.w600)),
@@ -2202,7 +2353,7 @@ class _TrackerPageState extends State<TrackerPage> {
               final soon = isLatest && days != null && days >= 0 && days <= 30;
               final color = expired ? red : soon ? Colors.deepOrange : Colors.green.shade700;
               final status = !isLatest ? 'Previous record' : days == null ? 'Date not set' : expired ? 'Overdue by ${days.abs()} days' : days == 0 ? 'Due today' : soon ? 'Due in $days days' : 'Upcoming';
-              return Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xFFF9FAFD), borderRadius: BorderRadius.circular(13), border: Border.all(color: Colors.grey.shade100)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              return Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xFFFAFAFA), borderRadius: BorderRadius.circular(13), border: Border.all(color: Colors.grey.shade100)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(recordDate == null ? 'Record date unavailable' : fmt(recordDate), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
@@ -2234,6 +2385,111 @@ class _TrackerPageState extends State<TrackerPage> {
 }
 
 
+/// Gradient header card with two soft circles for depth.
+class HeroCard extends StatelessWidget {
+  const HeroCard({super.key, required this.colors, required this.child});
+  final List<Color> colors;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
+      borderRadius: BorderRadius.circular(28),
+      boxShadow: [BoxShadow(color: colors.last.withValues(alpha: .30), blurRadius: 22, offset: const Offset(0, 10))],
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(28),
+      child: Stack(
+        children: [
+          Positioned(top: -50, right: -30, child: _bubble(150)),
+          Positioned(bottom: -70, right: 60, child: _bubble(120)),
+          Padding(padding: const EdgeInsets.all(22), child: SizedBox(width: double.infinity, child: child)),
+        ],
+      ),
+    ),
+  );
+
+  Widget _bubble(double size) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .08)),
+  );
+}
+
+class _DonutPainter extends CustomPainter {
+  _DonutPainter(this.slices);
+  final List<(double, Color)> slices;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 16.0;
+    final rect = (Offset.zero & size).deflate(stroke / 2);
+    var start = -math.pi / 2;
+    for (final (share, color) in slices) {
+      final sweep = share * math.pi * 2;
+      // A small gap separates neighbouring slices; a single slice stays closed.
+      final gap = slices.length > 1 ? math.min(.05, sweep / 2) : 0.0;
+      canvas.drawArc(rect, start + gap / 2, sweep - gap, false, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..color = color);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DonutPainter old) => true;
+}
+
+Widget bigAmount(double value, double size) => FittedBox(
+  fit: BoxFit.scaleDown,
+  alignment: Alignment.centerLeft,
+  child: Text(cash(value), style: TextStyle(color: Colors.white, fontSize: size, fontWeight: FontWeight.w800)),
+);
+
+Widget iconBadge(IconData icon, Color color, {double size = 44}) => Container(
+  width: size,
+  height: size,
+  decoration: BoxDecoration(color: color.withValues(alpha: .13), borderRadius: BorderRadius.circular(size * .34)),
+  child: Icon(icon, color: color, size: size * .5),
+);
+
+Widget emptyState(IconData icon, String text) => Container(
+  width: double.infinity,
+  padding: const EdgeInsets.symmetric(vertical: 26, horizontal: 16),
+  decoration: card(),
+  child: Column(
+    children: [
+      iconBadge(icon, primary, size: 52),
+      const SizedBox(height: 10),
+      Text(text, textAlign: TextAlign.center, style: const TextStyle(color: muted, fontWeight: FontWeight.w600)),
+    ],
+  ),
+);
+
+Widget actionCard(String label, IconData icon, List<Color> colors, VoidCallback onTap) => Material(
+  borderRadius: BorderRadius.circular(22),
+  clipBehavior: Clip.antiAlias,
+  child: Ink(
+    decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors)),
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white, size: 30),
+            const SizedBox(height: 10),
+            Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          ],
+        ),
+      ),
+    ),
+  ),
+);
+
 Widget _dialogError(String text) => Padding(
   padding: const EdgeInsets.only(top: 10),
   child: Align(
@@ -2255,22 +2511,22 @@ Widget detail(String label, String value) => Padding(
 
 InputDecoration deco(String label, IconData icon) => InputDecoration(
   labelText: label,
-  prefixIcon: Icon(icon, size: 20, color: const Color(0xFF77758F)),
+  prefixIcon: Icon(icon, size: 20, color: const Color(0xFF777777)),
   filled: true,
   fillColor: Colors.white,
   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
-  labelStyle: const TextStyle(color: Color(0xFF77758F), fontSize: 14),
+  labelStyle: const TextStyle(color: Color(0xFF777777), fontSize: 14),
   floatingLabelStyle: const TextStyle(
     color: primary,
     fontWeight: FontWeight.w600,
   ),
   border: OutlineInputBorder(
     borderRadius: BorderRadius.circular(15),
-    borderSide: const BorderSide(color: Color(0xFFE5E6EF)),
+    borderSide: const BorderSide(color: Color(0xFFE4E4E4)),
   ),
   enabledBorder: OutlineInputBorder(
     borderRadius: BorderRadius.circular(15),
-    borderSide: const BorderSide(color: Color(0xFFE5E6EF)),
+    borderSide: const BorderSide(color: Color(0xFFE4E4E4)),
   ),
   focusedBorder: OutlineInputBorder(
     borderRadius: BorderRadius.circular(15),
@@ -2285,9 +2541,9 @@ InputDecoration deco(String label, IconData icon) => InputDecoration(
 BoxDecoration card() => BoxDecoration(
   color: Colors.white,
   borderRadius: BorderRadius.circular(22),
-  border: Border.all(color: const Color(0xFFEDEBF6), width: 0.8),
+  border: Border.all(color: const Color(0xFFEAEAEA), width: 0.8),
   boxShadow: const [
-    BoxShadow(color: Color(0x0D29205C), blurRadius: 18, offset: Offset(0, 6)),
+    BoxShadow(color: Color(0x0D000000), blurRadius: 18, offset: Offset(0, 6)),
   ],
 );
 String fmt(DateTime d) =>
