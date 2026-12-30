@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'auth.dart';
 import 'biometrics.dart';
+import 'cash_riders.dart';
 import 'main.dart';
 
 class LoginPage extends StatefulWidget {
@@ -12,7 +13,7 @@ class LoginPage extends StatefulWidget {
   State<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage> {
+class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
   final username = TextEditingController();
   final password = TextEditingController();
   final confirm = TextEditingController();
@@ -23,6 +24,29 @@ class _LoginPageState extends State<LoginPage> {
   bool canUseBiometrics = false;
   bool useBiometrics = false;
   List<Account> biometricAccounts = [];
+  late final sway = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+  late final pull = AnimationController(vsync: this, duration: const Duration(milliseconds: 2000));
+  bool pulling = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      sway.stop();
+    } else if (!sway.isAnimating) {
+      sway.repeat(reverse: true);
+    }
+  }
+
+  /// The rider hauls the cash in, then the app opens.
+  Future<void> enter(Account account) async {
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() => pulling = true);
+      await pull.forward(from: 0);
+    }
+    if (mounted) widget.onLoggedIn(account);
+  }
 
   @override
   void initState() {
@@ -47,7 +71,7 @@ class _LoginPageState extends State<LoginPage> {
     String? failure;
     try {
       if (await Auth.biometricLogin(account)) {
-        if (mounted) widget.onLoggedIn(account);
+        if (mounted) await enter(account);
         return;
       }
     } catch (e) {
@@ -58,6 +82,8 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
+    sway.dispose();
+    pull.dispose();
     username.dispose();
     password.dispose();
     confirm.dispose();
@@ -81,7 +107,7 @@ class _LoginPageState extends State<LoginPage> {
           await Auth.setBiometric(account, true);
         } catch (_) {}
       }
-      if (mounted) widget.onLoggedIn(account);
+      if (mounted) await enter(account);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -93,9 +119,24 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    // The keyboard needs the room the cash would take.
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return Scaffold(
     body: SafeArea(
-      child: Center(
+      child: Stack(
+        children: [
+          if (!typing || pulling)
+            Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: CashRidersPainter(sway: sway, pull: pull)))),
+          Positioned.fill(
+            top: typing ? 0 : riderSpace,
+            bottom: typing ? 0 : riderSpace,
+            child: IgnorePointer(
+              ignoring: pulling,
+              child: AnimatedOpacity(
+                opacity: pulling ? 0 : 1,
+                duration: const Duration(milliseconds: 250),
+                child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(22),
           child: ConstrainedBox(
@@ -107,11 +148,6 @@ class _LoginPageState extends State<LoginPage> {
                   colors: brandGradient,
                   child: Column(
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(22),
-                        child: Image.asset('assets/app_icon.png', width: 76, height: 76, fit: BoxFit.cover),
-                      ),
-                      const SizedBox(height: 14),
                       Text(creating ? 'Create your account' : 'Welcome back', style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
                       const SizedBox(height: 4),
                       const Text('Your money, kept separately for you', style: TextStyle(color: Colors.white70)),
@@ -197,6 +233,12 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       ),
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
-  );
+    );
+  }
 }

@@ -75,21 +75,26 @@ Future<void> scheduleVehicleReminder({required int id, required String title, re
   }
 }
 
-const primary = Color(0xFFFF6600);
-const navy = Color(0xFF161616);
-const muted = Color(0xFF777777);
-const background = Color(0xFFF4F4F4);
-const surfaceTint = Color(0xFFFFEBDD);
-const green = Color(0xFF0FA97A);
-const red = Color(0xFFEF5472);
+/// Navy is the base, orange marks actions and yellow draws the eye.
+const accent = Color(0xFFFFC933);
+const ink = Colors.white; // text
+const surface = Color(0xFF102A4C); // cards, sheets and fields
+const line = Color(0xFF24426B); // borders and tracks
+const primary = Color(0xFFFF7A1A);
+const navy = Color(0xFF0B1F3A);
+const muted = Color(0xFF9FB0CC);
+const background = Color(0xFF071529);
+const surfaceTint = Color(0xFF27416B);
+const green = Color(0xFF2FD09A);
+const red = Color(0xFFFF6B81);
 
-const brandGradient = [Color(0xFF0E0E0E), Color(0xFF262626), Color(0xFFC24E00)];
+const brandGradient = [Color(0xFF12305A), Color(0xFF1A3F72), Color(0xFF23518C)];
 const incomeGradient = [Color(0xFF0B7A63), Color(0xFF17BD89)];
 const expenseGradient = [Color(0xFFC2325C), Color(0xFFFF7A7A)];
 
 /// Icon and colour used wherever a category is shown.
 ({IconData icon, Color color}) categoryStyle(String category) => switch (category.trim()) {
-  'Food' => (icon: Icons.restaurant_rounded, color: const Color(0xFFD99A00)),
+  'Food' => (icon: Icons.restaurant_rounded, color: accent),
   'Clothes' => (icon: Icons.checkroom_rounded, color: const Color(0xFFD9519D)),
   'Utils' => (icon: Icons.bolt_rounded, color: const Color(0xFF2D9CDB)),
   'Vehicle' => (icon: Icons.two_wheeler_rounded, color: primary),
@@ -160,30 +165,34 @@ class ExpenseTrackerApp extends StatelessWidget {
       scaffoldBackgroundColor: background,
       colorScheme: ColorScheme.fromSeed(
         seedColor: primary,
-        brightness: Brightness.light,
-        surface: Colors.white,
+        brightness: Brightness.dark,
+        primary: primary,
+        onPrimary: Colors.white,
+        secondary: accent,
+        surface: surface,
+        onSurface: ink,
       ),
       fontFamily: 'Roboto',
       textTheme: const TextTheme(
-        headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: navy, height: 1.15),
-        titleLarge: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: navy),
-        titleMedium: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: navy),
-        bodyLarge: TextStyle(fontSize: 14, color: navy, height: 1.35),
-        bodyMedium: TextStyle(fontSize: 13, color: navy, height: 1.35),
+        headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: ink, height: 1.15),
+        titleLarge: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: ink),
+        titleMedium: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: ink),
+        bodyLarge: TextStyle(fontSize: 14, color: ink, height: 1.35),
+        bodyMedium: TextStyle(fontSize: 13, color: ink, height: 1.35),
         labelLarge: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: background,
-        foregroundColor: navy,
+        foregroundColor: ink,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
-          color: navy, fontSize: 20, fontWeight: FontWeight.w800,
+          color: ink, fontSize: 20, fontWeight: FontWeight.w800,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: navy,
         indicatorColor: surfaceTint,
         surfaceTintColor: Colors.transparent,
         elevation: 12,
@@ -200,17 +209,17 @@ class ExpenseTrackerApp extends StatelessWidget {
         )),
       ),
       cardTheme: CardThemeData(
-        color: Colors.white,
+        color: surface,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFFF8F8F8),
+        fillColor: const Color(0xFF102A4C),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFE6E6E6))),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFF24426B))),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: primary, width: 1.5)),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -225,18 +234,23 @@ class ExpenseTrackerApp extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           foregroundColor: primary, minimumSize: const Size(44, 44),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          side: const BorderSide(color: Color(0xFFFFC9A3)),
+          side: const BorderSide(color: Color(0xFFFF7A1A)),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: const Color(0xFFEEEEEE), selectedColor: surfaceTint,
-        side: BorderSide.none, labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: navy),
+        backgroundColor: const Color(0xFF1B365E), selectedColor: surfaceTint,
+        side: BorderSide.none, labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ink),
         secondaryLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: primary),
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
+      textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: accent)),
+      segmentedButtonTheme: SegmentedButtonThemeData(style: SegmentedButton.styleFrom(
+        selectedBackgroundColor: primary, selectedForegroundColor: Colors.white, side: const BorderSide(color: line),
+      )),
+      dividerTheme: const DividerThemeData(color: line),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: primary,
         foregroundColor: Colors.white,
@@ -244,22 +258,23 @@ class ExpenseTrackerApp extends StatelessWidget {
         shape: StadiumBorder(),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: navy,
+        backgroundColor: surfaceTint,
+        contentTextStyle: const TextStyle(color: ink),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
-      iconTheme: const IconThemeData(color: navy, size: 22),
+      iconTheme: const IconThemeData(color: ink, size: 22),
     ),
     home: const AuthGate(),
   );
@@ -447,7 +462,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: surface,
       builder: (sheet) => StatefulBuilder(
         builder: (context, setSheet) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -551,7 +566,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> chooseTransactionType() async {
     final choice = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: surface,
       builder: (sheet) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -589,7 +604,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void details(Expense e) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: surface,
       builder: (sheet) => Padding(
         padding: const EdgeInsets.all(22),
         child: Column(
@@ -780,8 +795,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(greeting, style: const TextStyle(color: muted, fontSize: 13)),
-                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: navy)),
+                  Text(greeting, style: const TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.w700)),
+                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink)),
                 ],
               ),
             ),
@@ -875,7 +890,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('${entries.length}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: navy)),
+                    Text('${entries.length}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink)),
                     Text(entries.length == 1 ? 'category' : 'categories', style: const TextStyle(fontSize: 10, color: muted)),
                   ],
                 ),
@@ -916,7 +931,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [
             iconBadge(icon, color, size: 52),
             const SizedBox(height: 6),
-            Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: navy)),
+            Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: ink)),
           ],
         ),
       ),
@@ -927,7 +942,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     padding: const EdgeInsets.only(top: 22, bottom: 10),
     child: Row(
       children: [
-        Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: navy))),
+        Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: ink))),
         ?action,
       ],
     ),
@@ -1002,7 +1017,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Text(month['label'] as String, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                        Text(month['label'] as String, style: const TextStyle(fontSize: 11, color: muted)),
                       ],
                     ),
                   ),
@@ -1013,7 +1028,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (maxValue == 0)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Center(child: Text('No income or expense records yet', style: TextStyle(color: Colors.grey.shade600, fontSize: 12))),
+              child: Center(child: Text('No income or expense records yet', style: TextStyle(color: muted, fontSize: 12))),
             ),
         ],
       ),
@@ -1110,7 +1125,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: historyType == 'Income' ? const Color(0xFFE5F6EF) : const Color(0xFFFFECEE),
+            color: historyType == 'Income' ? const Color(0xFF0F3B45) : const Color(0xFF3A2343),
             borderRadius: BorderRadius.circular(18),
           ),
           child: Row(
@@ -1125,7 +1140,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         : historyCategory == 'All'
                         ? 'Total expenses'
                         : 'Total $historyCategory expenses',
-                    style: const TextStyle(color: Colors.black54),
+                    style: const TextStyle(color: muted),
                   ),
                   const SizedBox(height: 3),
                   Text(
@@ -1136,12 +1151,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ]),
               ),
-              Text('${filtered.length} records', style: const TextStyle(color: Colors.black54)),
+              Text('${filtered.length} records', style: const TextStyle(color: muted)),
             ],
           ),
         ),
         const SizedBox(height: 18),
-        const Text('Transaction type', style: TextStyle(fontWeight: FontWeight.w700, color: navy)),
+        const Text('Transaction type', style: TextStyle(fontWeight: FontWeight.w700, color: ink)),
         const SizedBox(height: 8),
         Wrap(spacing: 8, children: ['All', 'Expenses', 'Income'].map((type) =>
             ChoiceChip(
@@ -1154,10 +1169,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
         ).toList()),
         const SizedBox(height: 16),
-        const Text('Expense category', style: TextStyle(fontWeight: FontWeight.w700, color: navy)),
+        const Text('Expense category', style: TextStyle(fontWeight: FontWeight.w700, color: ink)),
         const SizedBox(height: 8),
         if (expenseCategories.isEmpty)
-          const Text('Categories will appear when you add expenses.', style: TextStyle(color: Colors.black54))
+          const Text('Categories will appear when you add expenses.', style: TextStyle(color: muted))
         else
           Wrap(spacing: 8, runSpacing: 2, children: ['All', ...expenseCategories].map((category) =>
               ChoiceChip(
@@ -1171,7 +1186,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ).toList()),
         if (categoryTotals.isNotEmpty && historyCategory == 'All' && historyType != 'Income') ...[
           const SizedBox(height: 16),
-          const Text('Spending by category', style: TextStyle(fontWeight: FontWeight.w700, color: navy)),
+          const Text('Spending by category', style: TextStyle(fontWeight: FontWeight.w700, color: ink)),
           const SizedBox(height: 8),
           ...categorySummaryRows(categoryTotals),
         ],
@@ -1197,10 +1212,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }),
         child: Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+          decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(12)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w600, color: navy))),
+              Expanded(child: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w600, color: ink))),
               Text(cash(entry.value), style: const TextStyle(fontWeight: FontWeight.bold, color: red)),
             ]),
             const SizedBox(height: 8),
@@ -1209,7 +1224,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: LinearProgressIndicator(
                 value: maxValue == 0 ? 0 : entry.value / maxValue,
                 minHeight: 7,
-                backgroundColor: const Color(0xFFEEEEEE),
+                backgroundColor: const Color(0xFF1B365E),
                 color: categoryStyle(entry.key).color,
               ),
             ),
@@ -1233,7 +1248,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             onTap: () => details(e),
             leading: iconBadge(style.icon, style.color),
-            title: Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: navy)),
+            title: Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
             subtitle: Text('$category • ${fmt(e.date)}', style: const TextStyle(color: muted, fontSize: 12)),
             trailing: Text(
               '${e.isIncome ? '+' : '-'}${cash(e.amount)}',
@@ -1669,7 +1684,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Choose category', style: TextStyle(fontWeight: FontWeight.w700, color: navy)),
+                const Text('Choose category', style: TextStyle(fontWeight: FontWeight.w700, color: ink)),
                 const SizedBox(height: 8),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -1685,7 +1700,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text('${filteredItems.length} items', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                Text('${filteredItems.length} items', style: const TextStyle(color: muted, fontSize: 12)),
               ],
             ),
           ),
@@ -1709,7 +1724,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
                 )
                     : null,
                 filled: true,
-                fillColor: Colors.white,
+                fillColor: surface,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,
@@ -1717,7 +1732,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: const BorderSide(
-                    color: Color(0xFFE6E6E6),
+                    color: Color(0xFF24426B),
                   ),
                 ),
                 focusedBorder: OutlineInputBorder(
@@ -1742,7 +1757,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
                 final item = filteredItems[index];
                 final bytes = item['image_data'] as Uint8List?;
                 return Card(
-                  color: Colors.white,
+                  color: surface,
                   elevation: 0,
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
@@ -2000,7 +2015,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                   child: CircleAvatar(
                     radius: 34,
-                    backgroundColor: const Color(0xFFFFEBDD),
+                    backgroundColor: const Color(0xFF27416B),
                     backgroundImage: profilePhotoData != null
                         ? MemoryImage(profilePhotoData!)
                         : null,
@@ -2105,7 +2120,7 @@ class _ProfilePageState extends State<ProfilePage> {
     required VoidCallback onEdit,
     required List<Widget> children,
   }) => Card(
-    color: Colors.white,
+    color: surface,
     elevation: 0,
     child: Padding(
       padding: const EdgeInsets.all(16),
@@ -2145,7 +2160,7 @@ class _ProfilePageState extends State<ProfilePage> {
       children: [
         SizedBox(
           width: 115,
-          child: Text(label, style: const TextStyle(color: Colors.grey)),
+          child: Text(label, style: const TextStyle(color: muted)),
         ),
         Expanded(
           child: Text(
@@ -2192,7 +2207,7 @@ class _TrackerPageState extends State<TrackerPage> {
         const SizedBox(height: 10), TextField(controller: note, maxLines: 2, decoration: deco('Remarks / service details', Icons.notes_rounded)),
         OutlinedButton.icon(onPressed: () async { final p = await showDatePicker(context: context, initialDate: recordDate, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (p != null) setD(() => recordDate = p); }, icon: const Icon(Icons.calendar_month), label: Text('Record date: ${fmt(recordDate)}')),
         OutlinedButton.icon(onPressed: () async { final p = await showDatePicker(context: context, initialDate: dueDate, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (p != null) setD(() => dueDate = p); }, icon: const Icon(Icons.event), label: Text('Next due: ${fmt(dueDate)}')),
-        const Text('The amount is also added to Expenses.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+        const Text('The amount is also added to Expenses.', style: TextStyle(fontSize: 12, color: muted)),
         if (error != null) _dialogError(error!),
       ])),
       actions: [TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Cancel')), FilledButton(onPressed: () { final v = double.tryParse(amount.text.trim()); if (v == null || v <= 0) { setD(() => error = 'Enter a valid amount'); return; } if (dueDate.isBefore(recordDate)) { setD(() => error = 'Next due date must be after the record date'); return; } Navigator.pop(dc, true); }, child: const Text('Save'))],
@@ -2226,7 +2241,7 @@ class _TrackerPageState extends State<TrackerPage> {
         ])),
         const SizedBox(height: 10), TextField(controller: note, decoration: deco('Remarks (optional)', Icons.notes)),
         OutlinedButton.icon(onPressed: () async { final p = await showDatePicker(context: context, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (p != null) setD(() => date = p); }, icon: const Icon(Icons.calendar_month), label: Text('Date: ${fmt(date)}')),
-        Text(isFirstFuelEntry ? 'Your current ODO is saved as the starting reading once. Add a new ODO reading with each later fuel entry to calculate mileage.' : 'Mileage is calculated from the distance since the previous ODO reading divided by litres added.', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+        Text(isFirstFuelEntry ? 'Your current ODO is saved as the starting reading once. Add a new ODO reading with each later fuel entry to calculate mileage.' : 'Mileage is calculated from the distance since the previous ODO reading divided by litres added.', style: const TextStyle(fontSize: 11, color: muted)),
         if (error != null) _dialogError(error!),
       ])),
       actions: [
@@ -2268,7 +2283,7 @@ class _TrackerPageState extends State<TrackerPage> {
       Container(padding: const EdgeInsets.all(16), decoration: card(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [const Icon(Icons.speed, color: primary), const SizedBox(width: 8), const Expanded(child: Text('Mileage tracker', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))), IconButton(onPressed: addFuel, icon: const Icon(Icons.add_circle_outline))]),
         Row(children: [Expanded(child: _metric('Latest odometer', latestOdo == null ? '—' : '${latestOdo.toStringAsFixed(0)} km')), Expanded(child: _metric('Last distance', distance == null ? '—' : '${distance.toStringAsFixed(1)} km')), Expanded(child: _metric('Mileage', latestKmL == null ? '—' : '${latestKmL.toStringAsFixed(2)} km/L'))]),
-        const SizedBox(height: 8), const Text('Mileage is estimated from the difference between consecutive odometer readings divided by litres entered for the latest fill.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+        const SizedBox(height: 8), const Text('Mileage is estimated from the difference between consecutive odometer readings divided by litres entered for the latest fill.', style: TextStyle(fontSize: 11, color: muted)),
         const Divider(), if (fuelRows.isEmpty) const Text('No fuel records yet.') else ...fuelRows.reversed.map((r) { final dt = DateTime.tryParse(r['record_date'] as String); return ListTile(contentPadding: EdgeInsets.zero, title: Text('${(r['odometer'] as num).toStringAsFixed(0)} km  •  ${(r['litres'] as num).toStringAsFixed(2)} L'), subtitle: Text('${dt == null ? '' : fmt(dt)}  •  ${cash((r['amount'] as num).toDouble())}'), trailing: IconButton(onPressed: () => deleteFuel(r), icon: const Icon(Icons.delete_outline, color: red))); }),
         OutlinedButton.icon(onPressed: addFuel, icon: const Icon(Icons.add), label: const Text('Add fuel record')),
       ])),
@@ -2281,7 +2296,7 @@ class _TrackerPageState extends State<TrackerPage> {
     ]);
   }
 
-  Widget _metric(String label, String value) => Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)), const SizedBox(height: 4), Text(value, style: const TextStyle(fontWeight: FontWeight.bold, color: navy))]));
+  Widget _metric(String label, String value) => Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(fontSize: 11, color: muted)), const SizedBox(height: 4), Text(value, style: const TextStyle(fontWeight: FontWeight.bold, color: ink))]));
 
   int _daysUntil(DateTime due) {
     final now = DateTime.now();
@@ -2300,16 +2315,16 @@ class _TrackerPageState extends State<TrackerPage> {
     final days = due == null ? null : _daysUntil(due);
     final expired = days != null && days < 0;
     final soon = days != null && days >= 0 && days <= 30;
-    final color = expired ? red : soon ? Colors.deepOrange : Colors.green.shade700;
+    final color = expired ? red : soon ? accent : green;
     final status = latest == null ? 'Not added yet' : due == null ? 'Date not set' : expired ? 'Overdue by ${days.abs()} days' : days == 0 ? 'Due today' : soon ? 'Due in $days days' : 'Upcoming';
     final recorded = latest == null ? null : DateTime.tryParse(latest['record_date'] as String? ?? '');
     final total = due == null || recorded == null ? 1 : DateTime(due.year,due.month,due.day).difference(DateTime(recorded.year,recorded.month,recorded.day)).inDays.abs().clamp(1,100000);
     final progress = days == null ? 0.0 : (1 - days / total).clamp(0.0,1.0);
     return Container(padding: const EdgeInsets.all(15), decoration: card(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [Container(width: 38,height: 38,decoration: BoxDecoration(color: primary.withValues(alpha:.10),borderRadius: BorderRadius.circular(11)),child: Icon(icon,color:primary)), const SizedBox(width:10), Expanded(child: Text(title,style: const TextStyle(fontWeight:FontWeight.w700,fontSize:14))), if (due != null) _statusChip(expired ? 'OVERDUE' : soon ? 'DUE SOON' : 'UPCOMING',color)]),
-      const SizedBox(height:12), Text(status,style:TextStyle(fontSize:17,fontWeight:FontWeight.w800,color:latest == null ? Colors.grey : color)), const SizedBox(height:4),
-      Text(due == null ? 'Add a record to track the due date' : 'Next due: ${fmt(due)}',style:TextStyle(fontSize:12,color:Colors.grey.shade600)),
-      if (due != null) ...[const SizedBox(height:12),ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:progress,minHeight:6,backgroundColor:Colors.grey.shade100,valueColor:AlwaysStoppedAnimation<Color>(color)))],
+      const SizedBox(height:12), Text(status,style:TextStyle(fontSize:17,fontWeight:FontWeight.w800,color:latest == null ? muted : color)), const SizedBox(height:4),
+      Text(due == null ? 'Add a record to track the due date' : 'Next due: ${fmt(due)}',style:TextStyle(fontSize:12,color:muted)),
+      if (due != null) ...[const SizedBox(height:12),ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:progress,minHeight:6,backgroundColor:line,valueColor:AlwaysStoppedAnimation<Color>(color)))],
       Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>add(title == 'Blue-book renewal' ? 'bluebook':'service'),icon:const Icon(Icons.add,size:16),label:const Text('Add record'))),
     ]));
   }
@@ -2324,18 +2339,18 @@ class _TrackerPageState extends State<TrackerPage> {
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            Text('${data.length} ${data.length == 1 ? 'record' : 'records'}', style: TextStyle(color: Colors.grey.shade600, fontSize: 11)),
+            Text('${data.length} ${data.length == 1 ? 'record' : 'records'}', style: TextStyle(color: muted, fontSize: 11)),
           ])),
           FilledButton.tonalIcon(onPressed: () => add(type), icon: const Icon(Icons.add, size: 17), label: const Text('Add')),
         ]),
         const SizedBox(height: 10),
         if (data.isEmpty)
-          Container(width: double.infinity, padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFFF7F7F7), borderRadius: BorderRadius.circular(12)), child: Column(children: [
-            Icon(Icons.event_note_outlined, size: 28, color: Colors.grey.shade500),
+          Container(width: double.infinity, padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFF0C2240), borderRadius: BorderRadius.circular(12)), child: Column(children: [
+            Icon(Icons.event_note_outlined, size: 28, color: muted),
             const SizedBox(height: 7),
-            Text('No ${type == 'bluebook' ? 'renewal' : 'service'} records yet', style: TextStyle(color: Colors.grey.shade700, fontWeight: FontWeight.w600)),
+            Text('No ${type == 'bluebook' ? 'renewal' : 'service'} records yet', style: TextStyle(color: muted, fontWeight: FontWeight.w600)),
             const SizedBox(height: 3),
-            Text('Tap Add to save your first record', style: TextStyle(color: Colors.grey.shade500, fontSize: 12)),
+            Text('Tap Add to save your first record', style: TextStyle(color: muted, fontSize: 12)),
           ]))
         else
           SizedBox(height: 340, child: Scrollbar(child: ListView.separated(
@@ -2351,28 +2366,28 @@ class _TrackerPageState extends State<TrackerPage> {
               final days = due == null ? null : _daysUntil(due);
               final expired = isLatest && days != null && days < 0;
               final soon = isLatest && days != null && days >= 0 && days <= 30;
-              final color = expired ? red : soon ? Colors.deepOrange : Colors.green.shade700;
+              final color = expired ? red : soon ? accent : green;
               final status = !isLatest ? 'Previous record' : days == null ? 'Date not set' : expired ? 'Overdue by ${days.abs()} days' : days == 0 ? 'Due today' : soon ? 'Due in $days days' : 'Upcoming';
-              return Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xFFFAFAFA), borderRadius: BorderRadius.circular(13), border: Border.all(color: Colors.grey.shade100)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              return Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xFF0C2240), borderRadius: BorderRadius.circular(13), border: Border.all(color: line)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(recordDate == null ? 'Record date unavailable' : fmt(recordDate), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                     const SizedBox(height: 4),
-                    Text(cash((r['amount'] as num).toDouble()), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: navy)),
+                    Text(cash((r['amount'] as num).toDouble()), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: ink)),
                   ])),
-                  _statusChip(isLatest ? (expired ? 'OVERDUE' : soon ? 'DUE SOON' : days == 0 ? 'DUE TODAY' : 'UPCOMING') : 'PREVIOUS', isLatest ? color : Colors.blueGrey),
+                  _statusChip(isLatest ? (expired ? 'OVERDUE' : soon ? 'DUE SOON' : days == 0 ? 'DUE TODAY' : 'UPCOMING') : 'PREVIOUS', isLatest ? color : muted),
                   IconButton(tooltip: 'Delete record', visualDensity: VisualDensity.compact, onPressed: () async {
                     await DatabaseHelper.instance.deleteVehicleRecord(r['id'] as int);
                     await cancelVehicleReminders(r['id'] as int);
                     await load();
                   }, icon: const Icon(Icons.delete_outline, color: red)),
                 ]),
-                if ((r['remarks'] as String? ?? '').trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5), child: Text((r['remarks'] as String).trim(), style: TextStyle(fontSize: 12, color: Colors.grey.shade700))),
+                if ((r['remarks'] as String? ?? '').trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5), child: Text((r['remarks'] as String).trim(), style: TextStyle(fontSize: 12, color: muted))),
                 const Divider(height: 18),
                 Row(children: [
-                  Icon(Icons.event_available_outlined, size: 16, color: Colors.grey.shade600),
+                  Icon(Icons.event_available_outlined, size: 16, color: muted),
                   const SizedBox(width: 6),
-                  Expanded(child: Text(due == null ? 'Next due date not set' : 'Next due: ${fmt(due)}', style: TextStyle(fontSize: 12, color: Colors.grey.shade700))),
+                  Expanded(child: Text(due == null ? 'Next due date not set' : 'Next due: ${fmt(due)}', style: TextStyle(fontSize: 12, color: muted))),
                   if (isLatest && due != null) _statusChip(status, color),
                 ]),
               ]));
@@ -2503,7 +2518,7 @@ Widget detail(String label, String value) => Padding(
   child: Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
-      Text(label, style: const TextStyle(color: Colors.grey)),
+      Text(label, style: const TextStyle(color: muted)),
       Flexible(child: Text(value, textAlign: TextAlign.end)),
     ],
   ),
@@ -2511,22 +2526,22 @@ Widget detail(String label, String value) => Padding(
 
 InputDecoration deco(String label, IconData icon) => InputDecoration(
   labelText: label,
-  prefixIcon: Icon(icon, size: 20, color: const Color(0xFF777777)),
+  prefixIcon: Icon(icon, size: 20, color: const Color(0xFF9FB0CC)),
   filled: true,
-  fillColor: Colors.white,
+  fillColor: surface,
   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
-  labelStyle: const TextStyle(color: Color(0xFF777777), fontSize: 14),
+  labelStyle: const TextStyle(color: Color(0xFF9FB0CC), fontSize: 14),
   floatingLabelStyle: const TextStyle(
     color: primary,
     fontWeight: FontWeight.w600,
   ),
   border: OutlineInputBorder(
     borderRadius: BorderRadius.circular(15),
-    borderSide: const BorderSide(color: Color(0xFFE4E4E4)),
+    borderSide: const BorderSide(color: Color(0xFF24426B)),
   ),
   enabledBorder: OutlineInputBorder(
     borderRadius: BorderRadius.circular(15),
-    borderSide: const BorderSide(color: Color(0xFFE4E4E4)),
+    borderSide: const BorderSide(color: Color(0xFF24426B)),
   ),
   focusedBorder: OutlineInputBorder(
     borderRadius: BorderRadius.circular(15),
@@ -2539,11 +2554,11 @@ InputDecoration deco(String label, IconData icon) => InputDecoration(
 );
 
 BoxDecoration card() => BoxDecoration(
-  color: Colors.white,
+  color: surface,
   borderRadius: BorderRadius.circular(22),
-  border: Border.all(color: const Color(0xFFEAEAEA), width: 0.8),
+  border: Border.all(color: const Color(0xFF1E3A62), width: 0.8),
   boxShadow: const [
-    BoxShadow(color: Color(0x0D000000), blurRadius: 18, offset: Offset(0, 6)),
+    BoxShadow(color: Color(0x40000000), blurRadius: 18, offset: Offset(0, 6)),
   ],
 );
 String fmt(DateTime d) =>

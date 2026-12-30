@@ -89,7 +89,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget heading(String text) => Padding(
     padding: const EdgeInsets.only(top: 20, bottom: 8),
-    child: Text(text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: navy)),
+    child: Text(text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: ink)),
   );
 
   Widget row({required IconData icon, required String title, String? subtitle, required VoidCallback onTap, Widget? trailing}) => Padding(
@@ -101,7 +101,7 @@ class _SettingsPageState extends State<SettingsPage> {
         child: ListTile(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
           leading: iconBadge(icon, primary),
-          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: navy)),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
           subtitle: subtitle == null ? null : Text(subtitle, style: const TextStyle(color: muted, fontSize: 12)),
           trailing: trailing ?? const Icon(Icons.chevron_right_rounded, color: muted),
           onTap: onTap,

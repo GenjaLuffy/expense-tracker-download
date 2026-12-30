@@ -252,7 +252,7 @@ class RidePageState extends State<RidePage> {
                   width: double.infinity,
                   child: FilledButton.icon(
                     onPressed: busy ? null : toggleRide,
-                    style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: primary),
+                    style: FilledButton.styleFrom(backgroundColor: primary, foregroundColor: Colors.white),
                     icon: Icon(recorder.recording ? Icons.stop_rounded : Icons.play_arrow_rounded),
                     label: Text(recorder.recording ? 'Stop ride' : 'Start ride'),
                   ),
@@ -359,7 +359,7 @@ class RidePageState extends State<RidePage> {
     padding: const EdgeInsets.only(top: 22, bottom: 10),
     child: Row(
       children: [
-        Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: navy))),
+        Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: ink))),
         trailing,
       ],
     ),
@@ -374,7 +374,7 @@ class RidePageState extends State<RidePage> {
         child: ListTile(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
           leading: leading,
-          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: navy)),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
           subtitle: Text(subtitle, style: const TextStyle(color: muted, fontSize: 12)),
           trailing: trailing,
           onTap: onTap,
