@@ -1,7 +1,7 @@
 name: expenses_tracker
 description: An expense tracker Flutter application.
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: '^3.14.0'
@@ -19,12 +19,19 @@ dependencies:
   flutter_timezone: ^5.1.1
   flutter_image_compress: ^2.5.1
   nepali_date_picker: ^8.0.0
+  crypto: ^3.0.8
+  local_auth: ^3.0.4
+  geolocator: ^14.0.1
+  url_launcher: ^6.3.3
+  flutter_native_contact_picker: ^0.0.13
+  android_intent_plus: ^6.1.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_launcher_icons: ^0.14.4
   flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.4.8
 
 flutter:
   uses-material-design: true

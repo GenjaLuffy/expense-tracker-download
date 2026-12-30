@@ -7,6 +7,10 @@ class DatabaseHelper {
   static Database? _database;
   DatabaseHelper._init();
 
+  /// Account whose records are read and written. Null while logged out.
+  int? userId;
+  int get _uid => userId ?? (throw StateError('No user is logged in'));
+
   Future<Database> get database async {
     if (_database != null) return _database!;
     _database = await _initDB('expenses_tracker.db');
@@ -16,7 +20,7 @@ class DatabaseHelper {
   Future<Database> _initDB(String fileName) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, fileName);
-    return openDatabase(path, version: 7,
+    return openDatabase(path, version: 12,
         onConfigure: (db) async { await db.execute('PRAGMA foreign_keys = ON'); },
         onCreate: _createDB, onUpgrade: _upgradeDB);
   }
@@ -30,7 +34,59 @@ class DatabaseHelper {
     await db.execute('ALTER TABLE vehicle_records ADD COLUMN image_data BLOB');
     await db.execute('ALTER TABLE catalogue_items ADD COLUMN image_data BLOB');
     await db.execute('ALTER TABLE profile ADD COLUMN image_data BLOB');
+    await _addAccounts(db);
+    await _addBiometricChoice(db);
+    await _createRideTables(db);
+    await _createPlacesTable(db);
+    await _createAppLinksTable(db);
   }
+
+  /// Version 12: apps the user connected in Settings.
+  Future<void> _createAppLinksTable(Database db) async {
+    await db.execute('''CREATE TABLE app_links (
+      user_id INTEGER NOT NULL, slot TEXT NOT NULL, name TEXT NOT NULL, package TEXT NOT NULL,
+      PRIMARY KEY (user_id, slot))''');
+  }
+
+  /// Version 11: places shared from a map app.
+  Future<void> _createPlacesTable(Database db) async {
+    await db.execute('''CREATE TABLE places (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL, link TEXT NOT NULL)''');
+  }
+
+  /// Version 10: travel history and favourite contacts.
+  Future<void> _createRideTables(Database db) async {
+    await db.execute('''CREATE TABLE rides (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, started_at TEXT NOT NULL,
+      ended_at TEXT NOT NULL, distance_m REAL NOT NULL, max_speed REAL NOT NULL, points TEXT NOT NULL)''');
+    await db.execute('''CREATE TABLE contacts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL)''');
+  }
+
+  /// Version 9: whether an account may be opened with fingerprint or face.
+  Future<void> _addBiometricChoice(Database db) async {
+    await db.execute('ALTER TABLE users ADD COLUMN biometric INTEGER NOT NULL DEFAULT 0');
+  }
+
+  /// Version 8: accounts. Rows saved by older versions keep a null `user_id`
+  /// (0 for the profile) until the first account is created and claims them.
+  Future<void> _addAccounts(Database db) async {
+    await db.execute('''CREATE TABLE users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      salt TEXT NOT NULL, password_hash TEXT NOT NULL)''');
+    await db.execute('CREATE TABLE session (id INTEGER PRIMARY KEY CHECK (id = 1), user_id INTEGER NOT NULL)');
+    await db.execute('CREATE TABLE IF NOT EXISTS catalogue_seed_state (seed_key TEXT PRIMARY KEY)');
+    for (final table in _ownedTables) {
+      await db.execute('ALTER TABLE $table ADD COLUMN user_id INTEGER');
+    }
+    // The old profile table only allowed a single row, so rebuild it.
+    await db.execute('CREATE TABLE profile_v8 (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, image_data BLOB)');
+    await db.execute('INSERT INTO profile_v8 (user_id, data, image_data) SELECT 0, data, image_data FROM profile');
+    await db.execute('DROP TABLE profile');
+    await db.execute('ALTER TABLE profile_v8 RENAME TO profile');
+  }
+
+  static const _ownedTables = ['transactions', 'catalogue_items', 'vehicle_records', 'fuel_records'];
 
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) await _createAdditionalTables(db);
@@ -76,6 +132,71 @@ class DatabaseHelper {
       // Keep historical generic categories consistent with the new category names.
       await db.update('transactions', {'category': 'Others'}, where: 'category = ?', whereArgs: ['Other']);
     }
+    if (oldVersion < 8) await _addAccounts(db);
+    if (oldVersion < 9) await _addBiometricChoice(db);
+    if (oldVersion < 10) await _createRideTables(db);
+    if (oldVersion < 11) await _createPlacesTable(db);
+    if (oldVersion < 12) await _createAppLinksTable(db);
+  }
+
+  // ---------- accounts ----------
+
+  Future<Map<String, dynamic>?> findUser(String username) async {
+    final rows = await (await database).query('users', where: 'username = ?', whereArgs: [username], limit: 1);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<List<Map<String, dynamic>>> getBiometricUsers() async =>
+      (await database).query('users', where: 'biometric = 1', orderBy: 'username');
+
+  Future<bool> usesBiometric(int id) async =>
+      (await (await database).query('users', where: 'id = ? AND biometric = 1', whereArgs: [id])).isNotEmpty;
+
+  Future<void> setBiometric(int id, bool enabled) async {
+    await (await database).update('users', {'biometric': enabled ? 1 : 0}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Creates an account. The first one takes over everything already on the phone;
+  /// [legacyProfile] is the profile file written by older versions, if any.
+  Future<int> createUser({required String username, required String salt, required String passwordHash, String? legacyProfile}) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final isFirst = (await txn.query('users', limit: 1)).isEmpty;
+      final id = await txn.insert('users', {'username': username, 'salt': salt, 'password_hash': passwordHash});
+      if (!isFirst) return id;
+      for (final table in _ownedTables) {
+        await txn.update(table, {'user_id': id}, where: 'user_id IS NULL');
+      }
+      await txn.update('profile', {'user_id': id}, where: 'user_id = 0');
+      if (legacyProfile != null) {
+        await txn.insert('profile', {'user_id': id, 'data': legacyProfile}, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+      // Starter items the owner deleted must not come back.
+      final seeded = await txn.query('catalogue_seed_state', where: 'seed_key = ?', whereArgs: ['starter_foods_v1']);
+      if (seeded.isNotEmpty) {
+        await txn.insert('catalogue_seed_state', {'seed_key': 'starter_foods_v1:$id'});
+      }
+      return id;
+    });
+  }
+
+  /// Returns the remembered account, if one is still logged in.
+  Future<Map<String, dynamic>?> restoreSession() async {
+    final rows = await (await database).rawQuery(
+      'SELECT users.* FROM session JOIN users ON users.id = session.user_id');
+    if (rows.isEmpty) return null;
+    userId = rows.first['id'] as int;
+    return rows.first;
+  }
+
+  Future<void> startSession(int id) async {
+    await (await database).insert('session', {'id': 1, 'user_id': id}, conflictAlgorithm: ConflictAlgorithm.replace);
+    userId = id;
+  }
+
+  Future<void> endSession() async {
+    await (await database).delete('session');
+    userId = null;
   }
 
   Future<void> _addBlobColumn(DatabaseExecutor db, String table, String column) async {
@@ -131,83 +252,91 @@ class DatabaseHelper {
       id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL)''');
   }
 
-  Future<int> insertTransaction(Map<String, dynamic> data) async => (await database).insert('transactions', data);
-  Future<List<Map<String, dynamic>>> getTransactions() async => (await database).query('transactions', orderBy: 'date DESC, id DESC');
+  Map<String, dynamic> _owned(Map<String, dynamic> data) => {...data, 'user_id': _uid};
+
+  Future<int> insertTransaction(Map<String, dynamic> data) async => (await database).insert('transactions', _owned(data));
+  Future<List<Map<String, dynamic>>> getTransactions() async => (await database).query('transactions', where: 'user_id = ?', whereArgs: [_uid], orderBy: 'date DESC, id DESC');
   Future<int> deleteTransaction(int id) async {
     final db = await database;
+    final uid = _uid;
     return db.transaction((txn) async {
-      await txn.update('vehicle_records', {'expense_transaction_id': null}, where: 'expense_transaction_id = ?', whereArgs: [id]);
-      await txn.update('fuel_records', {'expense_transaction_id': null}, where: 'expense_transaction_id = ?', whereArgs: [id]);
-      return txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
-    });
-  }
-  Future<int> updateTransaction(int id, Map<String, dynamic> data) async => (await database).update('transactions', data, where: 'id = ?', whereArgs: [id]);
-
-  Future<int> insertExpenseItem(Map<String, dynamic> data) async => (await database).insert('expense_items', data);
-  Future<List<Map<String, dynamic>>> getExpenseItems(int transactionId) async => (await database).query('expense_items', where: 'transaction_id = ?', whereArgs: [transactionId]);
-  Future<int> updateExpenseItem(int id, Map<String, dynamic> data) async => (await database).update('expense_items', data, where: 'id = ?', whereArgs: [id]);
-  Future<int> deleteExpenseItem(int id) async => (await database).delete('expense_items', where: 'id = ?', whereArgs: [id]);
-
-  /// Inserts default catalogue entries only when their names do not already exist.
-  Future<void> seedDefaultCatalogueItems(Map<String, List<int>> defaultItems) async {
-    final db = await database;
-    await db.transaction((txn) async {
-      final rows = await txn.query('catalogue_items', columns: ['name']);
-      final existingNames = rows
-          .map((row) => (row['name'] as String).trim().toLowerCase())
-          .toSet();
-      for (final entry in defaultItems.entries) {
-        if (existingNames.add(entry.key.trim().toLowerCase())) {
-          await txn.insert('catalogue_items', {
-            'name': entry.key,
-            'image_path': null,
-            'image_data': entry.value,
-          });
-        }
-      }
+      await txn.update('vehicle_records', {'expense_transaction_id': null}, where: 'expense_transaction_id = ? AND user_id = ?', whereArgs: [id, uid]);
+      await txn.update('fuel_records', {'expense_transaction_id': null}, where: 'expense_transaction_id = ? AND user_id = ?', whereArgs: [id, uid]);
+      return txn.delete('transactions', where: 'id = ? AND user_id = ?', whereArgs: [id, uid]);
     });
   }
 
-  Future<int> insertCatalogueItem(Map<String, dynamic> data) async => (await database).insert('catalogue_items', data);
-  Future<List<Map<String, dynamic>>> getCatalogueItems() async => (await database).query('catalogue_items', orderBy: 'name COLLATE NOCASE ASC');
-  Future<int> updateCatalogueItem(int id, Map<String, dynamic> data) async => (await database).update('catalogue_items', data, where: 'id = ?', whereArgs: [id]);
-  Future<int> deleteCatalogueItem(int id) async => (await database).delete('catalogue_items', where: 'id = ?', whereArgs: [id]);
+  Future<int> insertCatalogueItem(Map<String, dynamic> data) async => (await database).insert('catalogue_items', _owned(data));
+  Future<List<Map<String, dynamic>>> getCatalogueItems() async => (await database).query('catalogue_items', where: 'user_id = ?', whereArgs: [_uid], orderBy: 'name COLLATE NOCASE ASC');
+  Future<int> updateCatalogueItem(int id, Map<String, dynamic> data) async => (await database).update('catalogue_items', data, where: 'id = ? AND user_id = ?', whereArgs: [id, _uid]);
+  Future<int> deleteCatalogueItem(int id) async => (await database).delete('catalogue_items', where: 'id = ? AND user_id = ?', whereArgs: [id, _uid]);
 
   Future<void> saveProfileData(String data, {List<int>? imageData}) async {
-    await (await database).insert('profile', {'id': 1, 'data': data, 'image_data': imageData}, conflictAlgorithm: ConflictAlgorithm.replace);
+    await (await database).insert('profile', {'user_id': _uid, 'data': data, 'image_data': imageData}, conflictAlgorithm: ConflictAlgorithm.replace);
   }
   Future<Map<String, dynamic>?> getProfileData() async {
-    final rows = await (await database).query('profile', where: 'id = ?', whereArgs: [1], limit: 1);
+    final rows = await (await database).query('profile', where: 'user_id = ?', whereArgs: [_uid], limit: 1);
     return rows.isEmpty ? null : rows.first;
   }
 
-  Future<int> insertVehicle(Map<String, dynamic> data) async => (await database).insert('vehicles', data);
-  Future<List<Map<String, dynamic>>> getVehicles() async => (await database).query('vehicles');
   Future<int> insertVehicleRecord(Map<String, dynamic> data) async {
     final db = await database;
+    final owned = _owned(data);
     return db.transaction((txn) async {
       final type = data['record_type'] as String? ?? 'service';
       final transactionId = await txn.insert('transactions', {
         'title': type == 'bluebook' ? 'Bluebook renewal' : 'Vehicle servicing', 'category': 'Vehicle',
         'amount': (data['amount'] as num?)?.toDouble() ?? 0, 'isIncome': 0,
-        'date': data['record_date'], 'remarks': data['remarks'] ?? '',
+        'date': data['record_date'], 'remarks': data['remarks'] ?? '', 'user_id': owned['user_id'],
       });
-      final recordData = Map<String, dynamic>.from(data)..['expense_transaction_id'] = transactionId;
-      return txn.insert('vehicle_records', recordData);
+      return txn.insert('vehicle_records', {...owned, 'expense_transaction_id': transactionId});
     });
   }
-  Future<List<Map<String, dynamic>>> getVehicleRecords(String recordType) async => (await database).query('vehicle_records', where: 'record_type = ?', whereArgs: [recordType], orderBy: 'record_date DESC, id DESC');
-  Future<int> deleteVehicleRecord(int recordId) async {
+  Future<List<Map<String, dynamic>>> getVehicleRecords(String recordType) async => (await database).query('vehicle_records', where: 'record_type = ? AND user_id = ?', whereArgs: [recordType, _uid], orderBy: 'record_date DESC, id DESC');
+  Future<int> deleteVehicleRecord(int recordId) => _deleteWithExpense('vehicle_records', recordId);
+
+  /// Deletes a vehicle or fuel record together with the expense it created.
+  Future<int> _deleteWithExpense(String table, int id) async {
     final db = await database;
+    final uid = _uid;
     return db.transaction((txn) async {
-      final rows = await txn.query('vehicle_records', columns: ['expense_transaction_id'], where: 'id = ?', whereArgs: [recordId], limit: 1);
+      final rows = await txn.query(table, columns: ['expense_transaction_id'], where: 'id = ? AND user_id = ?', whereArgs: [id, uid], limit: 1);
       if (rows.isEmpty) return 0;
-      final transactionId = rows.first['expense_transaction_id'] as int?;
-      await txn.delete('vehicle_records', where: 'id = ?', whereArgs: [recordId]);
-      if (transactionId != null) await txn.delete('transactions', where: 'id = ?', whereArgs: [transactionId]);
+      final expenseId = rows.first['expense_transaction_id'] as int?;
+      await txn.delete(table, where: 'id = ?', whereArgs: [id]);
+      if (expenseId != null) await txn.delete('transactions', where: 'id = ?', whereArgs: [expenseId]);
       return 1;
     });
   }
+
+  Future<int> insertRide(Map<String, dynamic> data) async => (await database).insert('rides', _owned(data));
+  // No user filter: a ride is still saved if its owner is logging out.
+  Future<int> updateRide(int id, Map<String, dynamic> data) async => (await database).update('rides', data, where: 'id = ?', whereArgs: [id]);
+  Future<List<Map<String, dynamic>>> getRides() async => (await database).query('rides', where: 'user_id = ?', whereArgs: [_uid], orderBy: 'started_at DESC');
+  Future<int> deleteRide(int id) async => (await database).delete('rides', where: 'id = ? AND user_id = ?', whereArgs: [id, _uid]);
+
+  Future<int> insertContact(Map<String, dynamic> data) async => (await database).insert('contacts', _owned(data));
+  Future<List<Map<String, dynamic>>> getContacts() async => (await database).query('contacts', where: 'user_id = ?', whereArgs: [_uid], orderBy: 'name COLLATE NOCASE');
+  Future<int> deleteContact(int id) async => (await database).delete('contacts', where: 'id = ? AND user_id = ?', whereArgs: [id, _uid]);
+
+  /// Sharing a place again moves it to the top instead of listing it twice.
+  Future<void> savePlace(String name, String link) async {
+    final db = await database;
+    final uid = _uid;
+    await db.transaction((txn) async {
+      await txn.delete('places', where: 'link = ? AND user_id = ?', whereArgs: [link, uid]);
+      await txn.insert('places', {'name': name, 'link': link, 'user_id': uid});
+    });
+  }
+  Future<List<Map<String, dynamic>>> getPlaces() async => (await database).query('places', where: 'user_id = ?', whereArgs: [_uid], orderBy: 'id DESC');
+  Future<int> deletePlace(int id) async => (await database).delete('places', where: 'id = ? AND user_id = ?', whereArgs: [id, _uid]);
+
+  Future<void> saveAppLink(String slot, String name, String package) async {
+    await (await database).insert('app_links', _owned({'slot': slot, 'name': name, 'package': package}), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+  Future<List<Map<String, dynamic>>> getAppLinks() async => (await database).query('app_links', where: 'user_id = ?', whereArgs: [_uid], orderBy: 'name COLLATE NOCASE');
+  Future<int> deleteAppLink(String slot) async => (await database).delete('app_links', where: 'slot = ? AND user_id = ?', whereArgs: [slot, _uid]);
+
   Future<void> _createFuelRecordsTable(DatabaseExecutor db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS fuel_records (
       id INTEGER PRIMARY KEY AUTOINCREMENT, odometer REAL NOT NULL,
@@ -217,35 +346,23 @@ class DatabaseHelper {
 
   Future<int> insertFuelRecord(Map<String, dynamic> data) async {
     final db = await database;
+    final owned = _owned(data);
     return db.transaction((txn) async {
       final expenseId = await txn.insert('transactions', {
         'title': 'Fuel', 'category': 'Vehicle',
         'amount': (data['amount'] as num).toDouble(), 'isIncome': 0,
         'date': data['record_date'],
         'remarks': 'Fuel: ${data['litres']} L; Odometer: ${data['odometer']} km. ${data['remarks'] ?? ''}'.trim(),
+        'user_id': owned['user_id'],
       });
-      return txn.insert('fuel_records', Map<String, dynamic>.from(data)..['expense_transaction_id'] = expenseId);
+      return txn.insert('fuel_records', {...owned, 'expense_transaction_id': expenseId});
     });
   }
 
   Future<List<Map<String, dynamic>>> getFuelRecords() async =>
-      (await database).query('fuel_records', orderBy: 'odometer ASC, record_date ASC, id ASC');
+      (await database).query('fuel_records', where: 'user_id = ?', whereArgs: [_uid], orderBy: 'odometer ASC, record_date ASC, id ASC');
 
-  Future<int> deleteFuelRecord(int id) async {
-    final db = await database;
-    return db.transaction((txn) async {
-      final rows = await txn.query('fuel_records', columns: ['expense_transaction_id'], where: 'id = ?', whereArgs: [id], limit: 1);
-      if (rows.isEmpty) return 0;
-      final expenseId = rows.first['expense_transaction_id'] as int?;
-      await txn.delete('fuel_records', where: 'id = ?', whereArgs: [id]);
-      if (expenseId != null) await txn.delete('transactions', where: 'id = ?', whereArgs: [expenseId]);
-      return 1;
-    });
-  }
+  Future<int> deleteFuelRecord(int id) => _deleteWithExpense('fuel_records', id);
 
-  Future<int> insertReminder(Map<String, dynamic> data) async => (await database).insert('reminders', data);
-  Future<List<Map<String, dynamic>>> getReminders() async => (await database).query('reminders', orderBy: 'reminder_date ASC');
-  Future<int> deleteReminder(int id) async => (await database).delete('reminders', where: 'id = ?', whereArgs: [id]);
-
-  Future<void> close() async { if (_database != null) { await _database!.close(); _database = null; } }
+  Future<void> close() async { if (_database != null) { await _database!.close(); _database = null; userId = null; } }
 }
